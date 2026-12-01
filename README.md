@@ -102,8 +102,9 @@ into `.001`, `.002`… parts, which the app joins while downloading; `catalog.js
 SHA-256 of each whole zip. `python tools\download_test.py <pack> <empty folder>` downloads one pack with an
 interruption, to check resuming.
 
-`VoiceStudio.exe --selftest [--generate]` checks an installation without opening a window and writes
-`logs\selftest.json`.
+`VoiceStudio.exe --selftest [--generate] [--check-update]` checks an installation without opening a window
+and writes `logs\selftest.json`. `python tools\ui_snapshot.py --out <folder>` screenshots every tab in both
+languages in a hidden Edge, with the real library as mock data (layout work without opening the app).
 
 ### How it is put together
 
@@ -116,5 +117,5 @@ interruption, to check resuming.
 
 ## Licences
 
-Voice Studio is MIT. Every pack carries its own licence: Qwen3-TTS is Apache-2.0, Whisper is MIT,
+Voice Studio is made by **Blacksmith Forge** and released under MIT. Every pack carries its own licence: Qwen3-TTS is Apache-2.0, Whisper is MIT,
 PyTorch is BSD-3-Clause, and ROCm is AMD's.
