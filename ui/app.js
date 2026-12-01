@@ -68,7 +68,7 @@ function seedValue(id) { const v = $(id).value.trim(); return v === "" ? null : 
 
 // ---------------------------------------------------------------- tabs
 const TAB_REFRESH = { speak: () => refreshTakes(), voices: () => renderVoices(), create: () => refreshDrafts(),
-  batch: () => refreshBatches(), models: () => renderModels() };
+  batch: () => refreshBatches(), models: () => { renderModels(); loadStore(); } };
 document.querySelectorAll(".nav").forEach((b) => b.addEventListener("click", () => {
   S.tab = b.dataset.tab;
   document.querySelectorAll(".nav").forEach((x) => x.classList.toggle("active", x === b));
@@ -341,9 +341,46 @@ function applyState() {
   fillRuntimes();
   if (S.tab === "models") renderModels();
 }
+// ---------------------------------------------------------------- download store
+async function loadStore() {
+  $("storeInfo").textContent = "…";
+  try { S.store = await call("catalog"); } catch (e) { return; }
+  renderStore();
+}
+function renderStore() {
+  const st = S.store; if (!st) return;
+  const gpu = (st.gpus || []).filter((n) => !/Microsoft Basic/i.test(n)).join(", ") || "—";
+  $("storeInfo").textContent = t("store.info", { gpu, free: gb(st.free_bytes), dir: st.packs_dir })
+    + (st.source === "bundled" ? "\n" + t("store.offline", { reason: st.offline_reason || "" }) : "");
+  const list = $("storeList"); list.innerHTML = "";
+  for (const x of st.items) {
+    const desc = (x.description || {})[LANG] || (x.description || {}).en || "";
+    const badge = x.state === "installed" ? `<span class="muted">✓ ${esc(t("store.installed"))}</span>`
+      : `<button class="small ${x.recommended ? "primary" : ""}" data-get>${esc(t(x.state === "update" ? "store.update" : "store.download"))}</button>`;
+    const node = el(`<div class="take pack"><div class="top">
+        <span class="kind">${esc(t(x.kind === "runtime" ? "models.runtime" : "models.model"))}</span>
+        <b class="grow">${esc(x.name)}</b>
+        ${x.recommended ? `<span class="score good">${esc(t("store.recommended"))}</span>` : x.optional ? `<span class="muted">${esc(t("store.optional"))}</span>` : ""}
+        ${badge}</div>
+      <div class="meta">${esc(desc)}</div>
+      <div class="meta">${esc(t("store.unpacked", { size: gb(x.size_bytes), unpacked: gb(x.unpacked_bytes) }))} · ${esc(x.license || "")} · ${esc(x.version)}</div></div>`);
+    const get = node.querySelector("[data-get]");
+    if (get) get.onclick = () => startDownload([x.id]);
+    list.appendChild(node);
+  }
+  const wanted = st.items.filter((x) => x.recommended && x.state !== "installed");
+  $("storeRecommended").disabled = !wanted.length;
+  $("storeRecommended").title = wanted.length ? wanted.map((x) => x.name).join(", ") : t("store.none");
+}
+async function startDownload(ids) {
+  const job = await call("packs_download", ids);
+  watch(job, null, async () => { S.state = await call("state"); applyState(); renderModels(); loadStore(); });
+}
+$("storeRecommended").onclick = () => { if (S.store) startDownload(S.store.items.filter((x) => x.recommended && x.state !== "installed").map((x) => x.id)); };
+$("storeRefresh").onclick = async () => { S.state = await call("packs_rescan"); applyState(); renderModels(); loadStore(); };
 $("packsDownload").onclick = () => call("packs_download_page");
 $("packsFolder").onclick = () => call("packs_open_folder");
-$("packsRescan").onclick = async () => { S.state = await call("packs_rescan"); applyState(); renderModels(); };
+
 $("packsInstall").onclick = async () => {
   const job = await call("packs_install_zip");
   watch(job, null, async (j) => {

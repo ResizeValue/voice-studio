@@ -93,6 +93,7 @@ th { color: var(--muted); font-weight: 500; }
 #modal[hidden] { display: none; }
 .modal-box { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 18px; width: min(560px, 92vw);
   display: flex; flex-direction: column; gap: 10px; }
+#storeInfo { white-space: pre-line; }
 .banner { background: #3a2a14; border: 1px solid #6b4a22; border-radius: 8px; padding: 8px 12px; font-size: 13px; }
 .hintline { font-size: 13px; padding: 6px 10px; border-left: 3px solid var(--warn); background: var(--panel2); border-radius: 4px; margin-bottom: 6px; }
 .pack .kind { font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); border: 1px solid var(--line); border-radius: 8px; padding: 0 6px; }

@@ -17,7 +17,7 @@ RESOURCES = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[1]))
 APPDATA = Path(os.environ.get("APPDATA", Path.home())) / "VoiceStudio"
 LOGS = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "VoiceStudio" / "logs"
 SETTINGS_FILE = APPDATA / "settings.json"
-VERSION = "0.2.0"
+VERSION = "0.3.0"
 # Where the model packs can be downloaded (a public folder of zips); shown by "Download packs".
 DEFAULT_PACKS_URL = "https://github.com/ResizeValue/voice-studio#model-packs"
 
@@ -35,8 +35,11 @@ def _documents() -> Path:
     return Path.home() / "Documents"
 
 
+# The pack catalog the app reads on the Models tab; ui/../catalog.json shipped with the app is the fallback.
+DEFAULT_CATALOG_URL = "https://raw.githubusercontent.com/ResizeValue/voice-studio/main/catalog.json"
+
 DEFAULTS = {"data_root": str(_documents() / "Voice Studio"), "ui_language": "en", "default_engine": None,
-            "packs_url": DEFAULT_PACKS_URL}
+            "packs_url": DEFAULT_PACKS_URL, "catalog_url": DEFAULT_CATALOG_URL}
 
 
 def load() -> dict:

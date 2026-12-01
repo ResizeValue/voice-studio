@@ -1,0 +1,166 @@
+{
+  "format": 1,
+  "updated": "2026-12-01",
+  "packs": [
+    {
+      "id": "runtime-torch-rocm",
+      "name": "PyTorch 2.9.1 · AMD GPU (ROCm 7.2.1)",
+      "kind": "runtime",
+      "version": "2026.12.1",
+      "file": "runtime-torch-rocm-2026.12.1.zip",
+      "size_bytes": 2472798205,
+      "unpacked_bytes": 6953250644,
+      "sha256": "6afd8caaba233f2b0ece955af203bcdb25ae0facba1b2b106051d5898c24d57d",
+      "urls": [],
+      "license": "PyTorch BSD-3-Clause; Python PSF; package licenses in python/Lib/site-packages",
+      "recommended": "amd-rdna4",
+      "optional": false,
+      "description": {
+        "en": "Runtime for AMD Radeon RX 9000 GPUs (ROCm 7.2.1, Adrenalin 26.2.2 or newer). About 8x faster than the CPU.",
+        "uk": "Рушій для відеокарт AMD Radeon RX 9000 (ROCm 7.2.1, Adrenalin 26.2.2 або новіший). Приблизно в 8 разів швидший за CPU."
+      },
+      "parts": [
+        {
+          "size_bytes": 1900000000,
+          "urls": [
+            "https://github.com/ResizeValue/voice-studio/releases/download/packs-2026.12.1/runtime-torch-rocm-2026.12.1.zip.001"
+          ]
+        },
+        {
+          "size_bytes": 572798205,
+          "urls": [
+            "https://github.com/ResizeValue/voice-studio/releases/download/packs-2026.12.1/runtime-torch-rocm-2026.12.1.zip.002"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "runtime-torch-cpu",
+      "name": "PyTorch 2.9.1 · CPU",
+      "kind": "runtime",
+      "version": "2026.12.1",
+      "file": "runtime-torch-cpu-2026.12.1.zip",
+      "size_bytes": 394027170,
+      "unpacked_bytes": 1340756985,
+      "sha256": "b1890ea669fa53ee21593d7cd0c0f873e87115b15064a617b26b59a0a11b53c1",
+      "urls": [],
+      "license": "PyTorch BSD-3-Clause; Python PSF; package licenses in python/Lib/site-packages",
+      "recommended": "any",
+      "optional": false,
+      "description": {
+        "en": "Runtime that works on any x64 PC, on the processor. Slower: a short line takes about 10 seconds.",
+        "uk": "Рушій, що працює на будь-якому x64 ПК, на процесорі. Повільніший: коротка репліка — близько 10 секунд."
+      },
+      "parts": [
+        {
+          "size_bytes": 394027170,
+          "urls": [
+            "https://github.com/ResizeValue/voice-studio/releases/download/packs-2026.12.1/runtime-torch-cpu-2026.12.1.zip"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "qwen3-tts-1.7b-base",
+      "name": "Qwen3-TTS 1.7B Base (voice cloning)",
+      "kind": "model",
+      "version": "2026.12.1",
+      "file": "qwen3-tts-1.7b-base-2026.12.1.zip",
+      "size_bytes": 4541512203,
+      "unpacked_bytes": 4544170364,
+      "sha256": "929dce006386152da635f9b8798430095d2f654b6c765953a2f0a98c2de29d0e",
+      "urls": [],
+      "license": "Apache-2.0",
+      "recommended": "any",
+      "optional": false,
+      "description": {
+        "en": "The speech model: speaks with your saved voices and clones recordings. Needed to speak.",
+        "uk": "Модель мовлення: озвучує збереженими голосами і клонує записи. Потрібна для озвучки."
+      },
+      "parts": [
+        {
+          "size_bytes": 1900000000,
+          "urls": [
+            "https://github.com/ResizeValue/voice-studio/releases/download/packs-2026.12.1/qwen3-tts-1.7b-base-2026.12.1.zip.001"
+          ]
+        },
+        {
+          "size_bytes": 1900000000,
+          "urls": [
+            "https://github.com/ResizeValue/voice-studio/releases/download/packs-2026.12.1/qwen3-tts-1.7b-base-2026.12.1.zip.002"
+          ]
+        },
+        {
+          "size_bytes": 741512203,
+          "urls": [
+            "https://github.com/ResizeValue/voice-studio/releases/download/packs-2026.12.1/qwen3-tts-1.7b-base-2026.12.1.zip.003"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "qwen3-tts-1.7b-voicedesign",
+      "name": "Qwen3-TTS 1.7B VoiceDesign (voices from a description)",
+      "kind": "model",
+      "version": "2026.12.1",
+      "file": "qwen3-tts-1.7b-voicedesign-2026.12.1.zip",
+      "size_bytes": 4517501178,
+      "unpacked_bytes": 4520159099,
+      "sha256": "f72ad3727dfe8f3135fa5878b62de181a31798deb9c426b6407090ad73004c8b",
+      "urls": [],
+      "license": "Apache-2.0",
+      "recommended": "any",
+      "optional": true,
+      "description": {
+        "en": "Creates new voices from a text description.",
+        "uk": "Створює нові голоси з текстового опису."
+      },
+      "parts": [
+        {
+          "size_bytes": 1900000000,
+          "urls": [
+            "https://github.com/ResizeValue/voice-studio/releases/download/packs-2026.12.1/qwen3-tts-1.7b-voicedesign-2026.12.1.zip.001"
+          ]
+        },
+        {
+          "size_bytes": 1900000000,
+          "urls": [
+            "https://github.com/ResizeValue/voice-studio/releases/download/packs-2026.12.1/qwen3-tts-1.7b-voicedesign-2026.12.1.zip.002"
+          ]
+        },
+        {
+          "size_bytes": 717501178,
+          "urls": [
+            "https://github.com/ResizeValue/voice-studio/releases/download/packs-2026.12.1/qwen3-tts-1.7b-voicedesign-2026.12.1.zip.003"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "whisper-small",
+      "name": "Whisper small (word check, transcription)",
+      "kind": "model",
+      "version": "2026.12.1",
+      "file": "whisper-small-2026.12.1.zip",
+      "size_bytes": 484398596,
+      "unpacked_bytes": 486212372,
+      "sha256": "278e074de06692cbd5f47ad64c5e4e4861769690ecef76a44118e3c32c65a1a3",
+      "urls": [],
+      "license": "MIT",
+      "recommended": "any",
+      "optional": true,
+      "description": {
+        "en": "Checks that each take says the right words and transcribes recordings for cloning.",
+        "uk": "Перевіряє, що кожен дубль каже правильні слова, і розпізнає записи для клонування."
+      },
+      "parts": [
+        {
+          "size_bytes": 484398596,
+          "urls": [
+            "https://github.com/ResizeValue/voice-studio/releases/download/packs-2026.12.1/whisper-small-2026.12.1.zip"
+          ]
+        }
+      ]
+    }
+  ]
+}

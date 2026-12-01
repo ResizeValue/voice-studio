@@ -25,11 +25,12 @@ Japanese and Korean.
 
 1. Download `VoiceStudio-<version>-Setup.exe` from [Releases](../../releases). It installs for your
    user, needs no admin rights and adds a Start-menu entry. A portable zip is there too.
-2. Download the **packs** you need (below) and install them: open the **Models** tab →
-   **Install from .zip…**, or unpack the zips into the packs folder (**Open packs folder**).
+2. Open the **Models** tab and press **Download recommended**. The app looks at your GPU, picks the
+   runtime and the models, downloads them (resuming after an interruption), checks their SHA-256 and
+   installs them. Each pack can also be downloaded on its own.
 
 The app itself is ~130 MB and holds no model. Models and their Python runtimes are separate packs,
-so you download only what you use.
+so you download only what you use. A pack zip you already have installs with **Install from .zip…**.
 
 ## Model packs
 
@@ -43,9 +44,10 @@ You need **one runtime** and **the models** you want.
 | `qwen3-tts-1.7b-voicedesign` | model | 4.5 GB | Creating voices from a text description. |
 | `whisper-small` | model | 0.48 GB | Optional: word check of takes and transcription of recordings. |
 
-**Download: [the Voice Studio Packs folder on Google Drive](https://drive.google.com/drive/folders/1KjEHw501QpegFDMYZ9PypP4iGqAkS_cc)**. To speak on an AMD GPU, get `runtime-torch-rocm` + `qwen3-tts-1.7b-base`; on any other PC, get `runtime-torch-cpu` + `qwen3-tts-1.7b-base`.
-
-Checksums (SHA-256) are in `packs.json` in the same folder.
+The packs are the [packs-2026.12.1 release](../../releases/tag/packs-2026.12.1) of this repository.
+The app reads the list from [`catalog.json`](catalog.json) (URLs, sizes, SHA-256); the copy shipped with the
+app is used when there is no network. To speak on an AMD GPU you need `runtime-torch-rocm` +
+`qwen3-tts-1.7b-base`; on any other PC `runtime-torch-cpu` + `qwen3-tts-1.7b-base`.
 NVIDIA GPUs: no CUDA runtime pack yet; `tools/build_runtime.py` is the place to add one.
 
 ### Measured speed (Qwen3-TTS 1.7B Base, Ryzen 7 9700X / RX 9070 XT)
@@ -85,7 +87,16 @@ python tools\build_model_pack.py qwen-base   --source <Qwen3-TTS-12Hz-1.7B-Base>
 python tools\build_model_pack.py qwen-design --source <Qwen3-TTS-12Hz-1.7B-VoiceDesign> --out packs\qwen3-tts-1.7b-voicedesign
 python tools\build_model_pack.py whisper-small --source <faster-whisper-small>          --out packs\whisper-small
 python tools\zip_pack.py packs\* --out <upload folder>
+python tools\split_parts.py <upload folder> --out <upload folder>\parts     # GitHub assets are <= 2 GiB
+gh release upload packs-<version> <upload folder>\parts\*.zip*
+python tools\make_catalog.py --index <upload folder>\packs.json --parts <upload folder>\parts\parts.json ^
+    --parts-base-url https://github.com/ResizeValue/voice-studio/releases/download/packs-<version>
 ```
+
+The packs are published as the `packs-<version>` release of this repository. Zips over 2 GiB are split
+into `.001`, `.002`… parts, which the app joins while downloading; `catalog.json` lists the parts and the
+SHA-256 of each whole zip. `python tools\download_test.py <pack> <empty folder>` downloads one pack with an
+interruption, to check resuming.
 
 `VoiceStudio.exe --selftest [--generate]` checks an installation without opening a window and writes
 `logs\selftest.json`.

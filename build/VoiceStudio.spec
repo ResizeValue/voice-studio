@@ -9,7 +9,8 @@ block_cipher = None
 a = Analysis(
     [str(ROOT / "main.py")],
     pathex=[str(ROOT)],
-    datas=[(str(ROOT / "ui"), "ui"), (str(ROOT / "workers"), "workers"), (str(ROOT / "assets"), "assets")],
+    datas=[(str(ROOT / "ui"), "ui"), (str(ROOT / "workers"), "workers"), (str(ROOT / "assets"), "assets"),
+           (str(ROOT / "catalog.json"), ".")],  # the offline fallback of the pack catalog
     hiddenimports=["webview.platforms.winforms", "webview.platforms.edgechromium", "clr"],
     excludes=["tkinter", "matplotlib", "PyInstaller", "PIL"],
     noarchive=False,

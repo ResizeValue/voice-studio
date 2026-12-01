@@ -19,7 +19,7 @@ import webview
 
 import webbrowser
 
-from . import i18n, packs, radio
+from . import download, i18n, packs, radio
 from . import settings as settings_module
 from .jobs import JobQueue
 from .library import Library, new_id, slug
@@ -44,6 +44,8 @@ class Api:
         self._jobs = JobQueue()
         self._window = None
         self._pool = WorkerPool({})
+        self._catalog = {"packs": []}
+        self._gpus = None
         self._open_data()
 
     def _open_data(self) -> None:
@@ -122,6 +124,33 @@ class Api:
             self._rescan()
             return {"installed": installed}
         return self._jobs.submit("install", self._t("job_install", n=len(picked)), run)
+
+    def catalog(self) -> dict:
+        """Downloadable packs with their local state; fetched on every call (the Models tab opens rarely)."""
+        self._catalog = download.load_catalog(self._settings.get("catalog_url"))
+        if self._gpus is None:
+            self._gpus = download.gpu_names()
+        profile = download.hardware_profile(self._gpus)
+        return {"items": download.merge(self._catalog, self._packs, profile), "source": self._catalog.get("source"),
+                "offline_reason": self._catalog.get("offline_reason"), "profile": profile, "gpus": self._gpus,
+                "free_bytes": download.free_bytes(self._paths["packs"]), "packs_dir": str(self._paths["packs"])}
+
+    def packs_download(self, ids: list) -> dict:
+        entries = [e for e in self._catalog.get("packs", []) if e["id"] in ids]
+        if not entries:
+            raise ValueError(self._t("nothing_to_download"))
+
+        def run(job):
+            self._pool.stop_all()  # a running worker may hold files of a pack being replaced
+            done = []
+            for index, entry in enumerate(entries, 1):
+                job.check()
+                job.report(f"{index}/{len(entries)} {entry['id']}")
+                done.append(download.fetch_pack(entry, self._paths["packs"], job))
+                self._rescan()
+            return {"installed": done}
+        names = ", ".join(e["name"] for e in entries)
+        return self._jobs.submit("download", self._t("job_download", names=names[:80]), run)
 
     def packs_remove(self, pack_id: str) -> dict:
         self._pool.stop_all()

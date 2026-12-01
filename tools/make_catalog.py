@@ -1,0 +1,78 @@
+"""Write catalog.json (repo root) from the zips' packs.json and the local packs' pack.json.
+
+    python tools/make_catalog.py --index <upload folder>/packs.json --base-url https://huggingface.co/<user>/<repo>/resolve/main
+
+The catalog lists every pack with its download URL(s), size, unpacked size, sha256, a description in
+each UI language and whether it is recommended (for every PC, or for an AMD RDNA4 GPU).
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+ORDER = ["runtime-torch-rocm", "runtime-torch-cpu", "qwen3-tts-1.7b-base", "qwen3-tts-1.7b-voicedesign", "whisper-small"]
+INFO = {
+    "runtime-torch-rocm": {"recommended": "amd-rdna4", "optional": False, "description": {
+        "en": "Runtime for AMD Radeon RX 9000 GPUs (ROCm 7.2.1, Adrenalin 26.2.2 or newer). About 8x faster than the CPU.",
+        "uk": "Рушій для відеокарт AMD Radeon RX 9000 (ROCm 7.2.1, Adrenalin 26.2.2 або новіший). Приблизно в 8 разів швидший за CPU."}},
+    "runtime-torch-cpu": {"recommended": "any", "optional": False, "description": {
+        "en": "Runtime that works on any x64 PC, on the processor. Slower: a short line takes about 10 seconds.",
+        "uk": "Рушій, що працює на будь-якому x64 ПК, на процесорі. Повільніший: коротка репліка — близько 10 секунд."}},
+    "qwen3-tts-1.7b-base": {"recommended": "any", "optional": False, "description": {
+        "en": "The speech model: speaks with your saved voices and clones recordings. Needed to speak.",
+        "uk": "Модель мовлення: озвучує збереженими голосами і клонує записи. Потрібна для озвучки."}},
+    "qwen3-tts-1.7b-voicedesign": {"recommended": "any", "optional": True, "description": {
+        "en": "Creates new voices from a text description.",
+        "uk": "Створює нові голоси з текстового опису."}},
+    "whisper-small": {"recommended": "any", "optional": True, "description": {
+        "en": "Checks that each take says the right words and transcribes recordings for cloning.",
+        "uk": "Перевіряє, що кожен дубль каже правильні слова, і розпізнає записи для клонування."}},
+}
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--index", required=True, help="packs.json written by tools/zip_pack.py")
+    parser.add_argument("--base-url", action="append", default=[], help="whole-file host; repeat for mirrors")
+    parser.add_argument("--parts", help="parts.json from tools/split_parts.py (for a host with a file limit)")
+    parser.add_argument("--parts-base-url", help="where those parts are published (e.g. a GitHub release)")
+    parser.add_argument("--packs", default=str(ROOT / "packs"), help="local packs, for the unpacked sizes")
+    args = parser.parse_args()
+    index = json.loads(Path(args.index).read_text(encoding="utf-8"))
+    parts_table = json.loads(Path(args.parts).read_text(encoding="utf-8")) if args.parts else {}
+    if not args.base_url and not parts_table:
+        raise SystemExit("give --base-url and/or --parts with --parts-base-url")
+    entries = []
+    for pack_id in ORDER + sorted(set(index) - set(ORDER)):
+        if pack_id not in index:
+            continue
+        item = index[pack_id]
+        manifest_path = Path(args.packs) / pack_id / "pack.json"
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8")) if manifest_path.exists() else {}
+        entry = {
+            "id": pack_id, "name": item["name"], "kind": item["kind"], "version": item["version"],
+            "file": item["file"], "size_bytes": item["size_bytes"],
+            "unpacked_bytes": manifest.get("size_bytes") or item["size_bytes"], "sha256": item["sha256"],
+            "urls": [f"{base.rstrip('/')}/{item['file']}" for base in args.base_url],
+            "license": manifest.get("license"), **INFO.get(pack_id, {"recommended": None, "optional": True,
+                                                                    "description": {}})}
+        parts = parts_table.get(item["file"])
+        if parts:
+            if sum(p["size_bytes"] for p in parts) != item["size_bytes"]:
+                raise SystemExit(f"{item['file']}: parts do not add up to the zip size")
+            base = args.parts_base_url.rstrip("/")
+            # each part: the parts host first; a whole-file mirror cannot serve a part, so none is listed
+            entry["parts"] = [{"size_bytes": p["size_bytes"], "urls": [f"{base}/{p['name']}"]} for p in parts]
+            if len(parts) == 1:  # a single part IS the whole file: keep both hosts as mirrors
+                entry["parts"][0]["urls"] += entry["urls"]
+        entries.append(entry)
+    catalog = {"format": 1, "updated": time.strftime("%Y-%m-%d"), "packs": entries}
+    (ROOT / "catalog.json").write_bytes((json.dumps(catalog, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
+    print(f"catalog.json: {len(entries)} packs")
+
+
+if __name__ == "__main__":
+    main()
