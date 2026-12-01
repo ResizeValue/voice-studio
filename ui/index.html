@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Voice Studio</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="app">
+  <nav class="side">
+    <div class="brand"><img src="../assets/icon.png" alt="">VOICE<span>STUDIO</span></div>
+    <button class="nav active" data-tab="speak" data-i18n="nav.speak"></button>
+    <button class="nav" data-tab="voices" data-i18n="nav.voices"></button>
+    <button class="nav" data-tab="create" data-i18n="nav.create"></button>
+    <button class="nav" data-tab="batch" data-i18n="nav.batch"></button>
+    <button class="nav" data-tab="models" data-i18n="nav.models"></button>
+    <label class="side-lang"><span data-i18n="ui.language"></span><select id="uiLang"></select></label>
+    <div class="side-foot" id="libraryPath"></div>
+  </nav>
+
+  <main>
+    <!-- ================= SPEAK ================= -->
+    <section class="tab" id="tab-speak">
+      <div class="grid2">
+        <div class="panel">
+          <div class="row">
+            <label class="grow"><span data-i18n="f.voice"></span><select id="speakVoice"></select></label>
+            <button class="ghost" id="speakPlayRef" data-i18n="speak.playRef" data-i18n-title="speak.playRefTitle"></button>
+          </div>
+          <div class="banner" id="noEngine" hidden><span data-i18n="models.noneBanner"></span> <button class="small" id="noEngineGo" data-i18n="nav.models"></button></div>
+          <div class="voice-meta" id="speakVoiceMeta"></div>
+          <label><span data-i18n="f.text"></span>
+            <textarea id="speakText" rows="5" placeholder="Contact front, two hundred meters."></textarea>
+          </label>
+          <div class="row">
+            <label><span data-i18n="f.language"></span><select id="speakLang"></select></label>
+            <label><span data-i18n="f.takes"></span><input id="speakTakes" type="number" min="1" max="10" value="3"></label>
+            <label><span data-i18n="f.seed"></span><input id="speakSeed" data-i18n-ph="ph.random"></label>
+            <label class="grow"><span data-i18n="f.engine"></span><select id="speakRuntime" class="runtimeSelect"></select></label>
+          </div>
+          <div class="row presets" id="speakPresets"></div>
+          <details>
+            <summary data-i18n="speak.params"></summary>
+            <div class="row" id="speakParams"></div>
+          </details>
+          <div class="row end">
+            <button class="primary" id="speakGo" data-i18n="speak.go"></button>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="row">
+            <h3 class="grow" data-i18n="speak.takes"></h3>
+            <label class="inline"><input type="checkbox" id="takesAll"> <span data-i18n="speak.allVoices"></span></label>
+          </div>
+          <div id="speakTakesList" class="takes"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= VOICES ================= -->
+    <section class="tab hidden" id="tab-voices">
+      <div class="row">
+        <input id="voiceFilter" class="grow" data-i18n-ph="voices.filter">
+        <span class="muted" id="voiceCount"></span>
+      </div>
+      <div id="voiceGrid" class="cards"></div>
+    </section>
+
+    <!-- ================= CREATE ================= -->
+    <section class="tab hidden" id="tab-create">
+      <div class="grid2">
+        <div class="panel">
+          <h3><span data-i18n="design.title"></span> <span class="muted">Qwen VoiceDesign</span></h3>
+          <label><span data-i18n="design.instruct"></span>
+            <textarea id="designInstruct" rows="5" data-i18n-ph="design.instructPh"></textarea>
+          </label>
+          <label><span data-i18n="design.text"></span>
+            <textarea id="designText" rows="3" data-i18n-ph="design.textPh"></textarea>
+          </label>
+          <div class="row">
+            <label><span data-i18n="f.language"></span><select id="designLang"></select></label>
+            <label><span data-i18n="f.candidates"></span><input id="designCount" type="number" min="1" max="8" value="3"></label>
+            <label><span data-i18n="f.seed"></span><input id="designSeed" data-i18n-ph="ph.random"></label>
+            <label class="grow"><span data-i18n="f.engine"></span><select id="designRuntime" class="runtimeSelect"></select></label>
+          </div>
+          <div class="row end"><button class="primary" id="designGo" data-i18n="design.go"></button></div>
+          <h3 data-i18n="design.candidates"></h3>
+          <div id="draftList" class="takes"></div>
+        </div>
+        <div class="panel">
+          <h3><span data-i18n="clone.title"></span> <span class="muted" data-i18n="clone.sub"></span></h3>
+          <div class="row">
+            <button id="cloneFile" data-i18n="clone.pick"></button>
+            <span class="muted grow" id="clonePath" data-i18n="clone.noFile"></span>
+            <button class="ghost" id="clonePlay" disabled>▶</button>
+          </div>
+          <label><span data-i18n="f.name"></span><input id="cloneName" data-i18n-ph="clone.namePh"></label>
+          <label><span data-i18n="clone.text"></span><textarea id="cloneText" rows="3"></textarea></label>
+          <div class="row">
+            <label><span data-i18n="f.language"></span><select id="cloneLang"></select></label>
+            <label class="grow"><span data-i18n="f.tags"></span><input id="cloneTags" placeholder="male, radio, officer"></label>
+            <button class="ghost" id="cloneTranscribe" disabled data-i18n="clone.transcribe"></button>
+          </div>
+          <label class="inline consent"><input type="checkbox" id="cloneConsent"> <span data-i18n="clone.consent"></span></label>
+          <div class="row end"><button class="primary" id="cloneGo" data-i18n="clone.save"></button></div>
+          <p class="hint" data-i18n="clone.hint"></p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= BATCH ================= -->
+    <section class="tab hidden" id="tab-batch">
+      <div class="grid2">
+        <div class="panel">
+          <h3 data-i18n="batch.new"></h3>
+          <div class="row">
+            <label class="grow"><span data-i18n="f.name"></span><input id="batchName" placeholder="mission-lines-v1"></label>
+            <button id="batchLoad" data-i18n="batch.open"></button>
+          </div>
+          <label><span data-i18n="batch.lines"></span>
+            <textarea id="batchText" rows="9" placeholder="id,voice,text&#10;VO_EN_ready_01,regular-faction-v1,Squad ready.&#10;VO_EN_move_01,regular-faction-v1,Moving out."></textarea>
+          </label>
+          <div class="row">
+            <label class="grow"><span data-i18n="batch.defaultVoice"></span><select id="batchVoice"></select></label>
+            <label><span data-i18n="f.language"></span><select id="batchLang"></select></label>
+            <label><span data-i18n="f.takes"></span><input id="batchTakes" type="number" min="1" max="10" value="2"></label>
+            <label><span data-i18n="f.seed"></span><input id="batchSeed" data-i18n-ph="ph.random"></label>
+          </div>
+          <div class="row">
+            <label class="grow"><span data-i18n="f.engine"></span><select id="batchRuntime" class="runtimeSelect"></select></label>
+          </div>
+          <div class="row presets" id="batchPresets"></div>
+          <div class="row end">
+            <button id="batchPreview" data-i18n="batch.check"></button>
+            <button class="primary" id="batchGo" data-i18n="batch.go"></button>
+          </div>
+          <div id="batchPreviewTable"></div>
+        </div>
+        <div class="panel">
+          <div class="row">
+            <h3 class="grow" data-i18n="batch.list"></h3>
+            <select id="batchPick"></select>
+          </div>
+          <div class="row">
+            <label class="grow"><span data-i18n="batch.export"></span><select id="batchVariant"></select></label>
+            <button id="batchExport" data-i18n="batch.exportBtn"></button>
+          </div>
+          <p class="hint" data-i18n="batch.exportHint"></p>
+          <div id="batchLines" class="takes"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= MODELS ================= -->
+    <section class="tab hidden" id="tab-models">
+      <div class="grid2">
+        <div class="panel">
+          <h3 data-i18n="models.title"></h3>
+          <p class="hint" data-i18n="models.explain"></p>
+          <div id="modelHints"></div>
+          <div class="row">
+            <button class="primary" id="packsDownload" data-i18n="models.download"></button>
+            <button id="packsInstall" data-i18n="models.install"></button>
+            <button class="ghost" id="packsFolder" data-i18n="models.folder"></button>
+            <button class="ghost" id="packsRescan" data-i18n="models.rescan"></button>
+          </div>
+          <div id="packList" class="takes"></div>
+        </div>
+        <div class="panel">
+          <h3 data-i18n="models.engines"></h3>
+          <div id="engineList"></div>
+          <h3 data-i18n="models.data"></h3>
+          <div class="row">
+            <code class="grow" id="dataRoot"></code>
+            <button class="small" id="dataRootChange" data-i18n="models.change"></button>
+          </div>
+          <p class="hint" data-i18n="models.dataHint"></p>
+          <div class="row">
+            <button class="small ghost" id="openLogs" data-i18n="models.logs"></button>
+            <span class="muted grow" id="appVersion"></span>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<footer class="jobs">
+  <div id="jobNow" class="grow muted"></div>
+  <div id="jobQueue" class="muted"></div>
+  <button class="ghost" id="jobCancel" hidden data-i18n="jobs.cancel"></button>
+</footer>
+<div id="toast" hidden></div>
+<div id="modal" hidden><div class="modal-box" id="modalBox"></div></div>
+<audio id="player"></audio>
+<script src="i18n.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

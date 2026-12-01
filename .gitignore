@@ -1,0 +1,14 @@
+# environments and per-machine state
+runtimes/
+config.json
+logs/
+__pycache__/
+*.pyc
+# user data: voices, takes, drafts, exports; packs (downloaded separately)
+library/
+packs/
+cache/
+# build output
+dist/
+build/work/
+release/

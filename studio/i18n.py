@@ -1,0 +1,67 @@
+"""Messages the back end shows (errors, job titles, progress) in the UI language.
+
+The window's own text lives in ui/i18n.js; a new language adds a block here and there.
+Worker progress ("loading Qwen base on cuda:0") stays English: it is technical.
+"""
+from __future__ import annotations
+
+STRINGS = {
+    "en": {
+        "consent": "Confirm that you have the right to clone this voice.",
+        "need_name_file": "A name and a recording file are required.",
+        "need_design": "A voice description and a sample text are required.",
+        "empty_text": "The text is empty.",
+        "row_no_voice": "Line {id}: no voice given.",
+        "job_engine": "Engine check: {runtime}",
+        "job_transcribe": "Transcribing the recording",
+        "job_design": "New voice: {text}",
+        "job_generate": "Speech: {text}",
+        "job_check": "Word check",
+        "job_batch": "Batch “{name}”: {lines} lines × {takes}",
+        "p_transcribing": "transcribing",
+        "p_starting": "starting the engine",
+        "p_candidates": "candidates {a}-{b} of {n}",
+        "p_candidates_sub": "candidates of {n}: {p}",
+        "p_chunk": "{a}-{b} of {n}",
+        "p_check": "word check",
+        "job_install": "Installing {n} pack(s)",
+        "no_engine": "No speech engine is installed: add a runtime and a model on the Models tab.",
+        "preset.clean": "Clean (48 kHz, normalised)",
+        "preset.radio_hard": "Radio (hard)",
+        "preset.radio_distressed": "Radio (distressed)",
+    },
+    "uk": {
+        "consent": "Підтвердіть, що маєте право клонувати цей голос.",
+        "need_name_file": "Потрібні назва і файл запису.",
+        "need_design": "Потрібні опис голосу і текст для зразка.",
+        "empty_text": "Порожній текст.",
+        "row_no_voice": "Рядок {id}: не вказано голос.",
+        "job_engine": "Перевірка рушія {runtime}",
+        "job_transcribe": "Розпізнавання запису",
+        "job_design": "Новий голос: {text}",
+        "job_generate": "Озвучка: {text}",
+        "job_check": "Перевірка тексту",
+        "job_batch": "Пакет «{name}»: {lines} рядків × {takes}",
+        "p_transcribing": "розпізнаю текст",
+        "p_starting": "запускаю рушій",
+        "p_candidates": "кандидати {a}-{b} з {n}",
+        "p_candidates_sub": "кандидати з {n}: {p}",
+        "p_chunk": "{a}-{b} з {n}",
+        "p_check": "перевірка тексту",
+        "job_install": "Встановлення пакетів: {n}",
+        "no_engine": "Не встановлено жодного рушія озвучки: додайте рушій і модель у вкладці «Моделі».",
+        "preset.clean": "Чистий (48 кГц, нормалізований)",
+        "preset.radio_hard": "Радіо (жорстке)",
+        "preset.radio_distressed": "Радіо (перебої)",
+    },
+}
+LANGUAGES = {"en": "English", "uk": "Українська"}
+
+
+class Translator:
+    def __init__(self, language: str = "en"):
+        self.language = language if language in STRINGS else "en"
+
+    def __call__(self, key: str, **values) -> str:
+        text = STRINGS[self.language].get(key) or STRINGS["en"].get(key) or key
+        return text.format(**values) if values else text

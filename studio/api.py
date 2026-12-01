@@ -1,0 +1,417 @@
+"""Everything the UI can call (pywebview js_api: window.pywebview.api.<method>).
+
+Public methods only take and return JSON-friendly values. Internal objects are
+underscored so pywebview does not try to expose them.
+"""
+from __future__ import annotations
+
+import base64
+import csv
+import io
+import os
+import random
+import re
+import shutil
+import time
+from pathlib import Path
+
+import webview
+
+import webbrowser
+
+from . import i18n, packs, radio
+from . import settings as settings_module
+from .jobs import JobQueue
+from .library import Library, new_id, slug
+from .settings import LOGS, VERSION
+from .workers import WorkerPool
+
+LANGUAGES = ["English", "Auto", "German", "French", "Spanish", "Italian", "Portuguese", "Russian",
+             "Chinese", "Japanese", "Korean"]
+AUDIO_TYPES = ("Audio (*.wav;*.flac;*.mp3;*.ogg)",)
+
+
+def _seed(value, offset: int = 0) -> int:
+    if value in (None, "", "random"):
+        return random.randrange(1, 2**31)
+    return int(value) + offset
+
+
+class Api:
+    def __init__(self):
+        self._settings = settings_module.load()
+        self._t = i18n.Translator(self._settings.get("ui_language", "en"))
+        self._jobs = JobQueue()
+        self._window = None
+        self._pool = WorkerPool({})
+        self._open_data()
+
+    def _open_data(self) -> None:
+        """(Re)open the library and the packs of the current data root."""
+        self._paths = settings_module.data_paths(self._settings)
+        self._library = Library(str(self._paths["library"]))
+        self._rescan()
+
+    def _rescan(self) -> None:
+        self._packs = packs.scan(self._paths["packs"])
+        self._engines = packs.engines(self._packs, self._paths["cache"])
+        self._pool.reset(self._engines)
+
+    def _attach(self, window) -> None:
+        self._window = window
+
+    def _shutdown(self) -> None:
+        self._pool.stop_all()
+
+    def _default_engine(self) -> str | None:
+        tts = [k for k in self._engines if k != "asr"]
+        wanted = self._settings.get("default_engine")
+        return wanted if wanted in tts else (tts[0] if tts else None)
+
+    # ---- general ------------------------------------------------------------------------------
+    def state(self) -> dict:
+        engines = [{"id": key, **{k: v for k, v in spec.items() if k in ("label", "engine", "license", "runtime",
+                                                                         "can_design", "can_clone", "batch_size")}}
+                   for key, spec in self._engines.items() if key != "asr"]
+        return {"version": VERSION, "engines": engines, "default_engine": self._default_engine(),
+                "asr": "asr" in self._engines, "packs": self._packs,
+                "missing": packs.missing(self._packs, self._engines),
+                "packs_dir": str(self._paths["packs"]), "packs_url": self._settings.get("packs_url"),
+                "data_root": str(self._paths["root"]), "library": str(self._paths["library"]), "logs": str(LOGS),
+                "languages": LANGUAGES, "presets": {k: self._t(f"preset.{k}") for k in radio.PRESETS},
+                "ui_language": self._t.language, "ui_languages": i18n.LANGUAGES}
+
+    def log_client(self, message: str) -> None:
+        """A UI error (window.onerror / unhandled promise) lands in logs/app.log."""
+        print(f"[ui {time.strftime('%H:%M:%S')}] {message}", flush=True)
+
+    def set_ui_language(self, language: str) -> dict:
+        self._t = i18n.Translator(language)
+        self._settings = settings_module.save({"ui_language": self._t.language})
+        return self.state()
+
+    def set_default_engine(self, engine: str) -> None:
+        self._settings = settings_module.save({"default_engine": engine})
+
+    # ---- packs and data -----------------------------------------------------------------------
+    def packs_rescan(self) -> dict:
+        self._rescan()
+        return self.state()
+
+    def packs_open_folder(self) -> None:
+        self._paths["packs"].mkdir(parents=True, exist_ok=True)
+        os.startfile(str(self._paths["packs"]))
+
+    def packs_download_page(self) -> None:
+        webbrowser.open(self._settings.get("packs_url") or settings_module.DEFAULT_PACKS_URL)
+
+    def packs_install_zip(self) -> dict | None:
+        picked = self._window.create_file_dialog(webview.FileDialog.OPEN, allow_multiple=True,
+                                                 file_types=("Voice Studio pack (*.zip)",))
+        if not picked:
+            return None
+
+        def run(job):
+            self._pool.stop_all()  # a running worker may hold files of the pack being replaced
+            installed = []
+            for index, path in enumerate(picked, 1):
+                job.check()
+                name = Path(path).name
+                installed.append(packs.install_zip(Path(path), self._paths["packs"],
+                                                   lambda p: job.report(f"{index}/{len(picked)} {name}: {p}")))
+            self._rescan()
+            return {"installed": installed}
+        return self._jobs.submit("install", self._t("job_install", n=len(picked)), run)
+
+    def packs_remove(self, pack_id: str) -> dict:
+        self._pool.stop_all()
+        packs.remove(self._paths["packs"], pack_id)
+        self._rescan()
+        return self.state()
+
+    def set_data_root(self) -> dict | None:
+        picked = self._window.create_file_dialog(webview.FileDialog.FOLDER)
+        if not picked:
+            return None
+        self._pool.stop_all()
+        self._settings = settings_module.save({"data_root": picked[0]})
+        self._open_data()
+        return self.state()
+
+    def audio(self, path: str) -> str:
+        data = Path(path).read_bytes()
+        return "data:audio/wav;base64," + base64.b64encode(data).decode("ascii")
+
+    def open_folder(self, path: str) -> None:
+        target = Path(path)
+        os.startfile(str(target if target.is_dir() else target.parent))
+
+    def pick_audio(self) -> str | None:
+        picked = self._window.create_file_dialog(webview.FileDialog.OPEN, file_types=AUDIO_TYPES)
+        return picked[0] if picked else None
+
+    def pick_text_file(self) -> str | None:
+        picked = self._window.create_file_dialog(webview.FileDialog.OPEN,
+                                                 file_types=("Text or CSV (*.csv;*.tsv;*.txt)", "All files (*.*)"))
+        return picked[0] if picked else None
+
+    def pick_folder(self) -> str | None:
+        picked = self._window.create_file_dialog(webview.FileDialog.FOLDER)
+        return picked[0] if picked else None
+
+    def read_text_file(self, path: str) -> str:
+        return Path(path).read_text(encoding="utf-8-sig")
+
+    # ---- jobs ---------------------------------------------------------------------------------
+    def jobs(self) -> list:
+        return self._jobs.list()
+
+    def job(self, job_id: str):
+        return self._jobs.get(job_id)
+
+    def cancel(self, job_id: str) -> None:
+        self._jobs.cancel(job_id)
+
+    def engine_info(self, runtime: str) -> dict:
+        def run(job):
+            job.report(self._t("p_starting"))
+            return self._pool.get(runtime).call("info", on_progress=job.report)
+        return self._jobs.submit("info", self._t("job_engine", runtime=runtime), run)
+
+    # ---- voices -------------------------------------------------------------------------------
+    def voices(self) -> list:
+        return self._library.voices()
+
+    def voice_update(self, voice_id: str, changes: dict) -> dict:
+        return self._library.update_voice(voice_id, changes)
+
+    def voice_delete(self, voice_id: str) -> None:
+        self._library.delete_voice(voice_id)
+
+    def voice_from_file(self, name: str, path: str, text: str, language: str, tags: list, consent: bool) -> dict:
+        if not consent:
+            raise ValueError(self._t("consent"))
+        if not name.strip() or not Path(path).exists():
+            raise ValueError(self._t("need_name_file"))
+        return self._library.create_voice(name.strip(), path, text.strip(), origin="recording", language=language,
+                                          tags=tags, source_file=str(path))
+
+    def transcribe(self, path: str, language: str = "English") -> dict:
+        def run(job):
+            job.report(self._t("p_transcribing"))
+            return self._pool.get("asr").call("check", {"path": path, "text": "", "language": language},
+                                              on_progress=job.report)
+        return self._jobs.submit("asr", self._t("job_transcribe"), run)
+
+    # ---- VoiceDesign --------------------------------------------------------------------------
+    def design(self, instruct: str, text: str, language: str, count: int, seed, runtime: str, params: dict) -> dict:
+        if not instruct.strip() or not text.strip():
+            raise ValueError(self._t("need_design"))
+        count = max(1, min(int(count), 8))
+
+        def run(job):
+            worker = self._pool.get(runtime)
+            self._pool.release_others(runtime)
+            made, size = [], self._batch_size(runtime)
+            for start in range(0, count, size):
+                job.check()
+                ids = [new_id("d") for _ in range(min(size, count - start))]
+                chunk_seed = _seed(seed, start)
+                job.report(self._t("p_candidates", a=start + 1, b=start + len(ids), n=count))
+                results = worker.call("design", {"text": text, "instruct": instruct, "language": language,
+                                                 "seed": chunk_seed, "params": params,
+                                                 "outs": [str(self._library.draft_path(i)) for i in ids]},
+                                      on_progress=lambda p: job.report(self._t("p_candidates_sub", n=count, p=p)))["drafts"]
+                for draft_id, result in zip(ids, results):
+                    self._library.save_draft_meta(draft_id, {
+                        "id": draft_id, "instruct": instruct, "text": text, "language": language, "seed": chunk_seed,
+                        "batch_position": result.get("batch_position"), "batch_size": result.get("batch_size"),
+                        "params": params, "runtime": runtime, "model": result.get("model"),
+                        "duration": result.get("duration"), "seconds": result.get("seconds"),
+                        "created": time.strftime("%Y-%m-%d %H:%M:%S")})
+                    made.append(draft_id)
+            return {"drafts": made}
+        return self._jobs.submit("design", self._t("job_design", text=instruct[:40]), run)
+
+    def drafts(self) -> list:
+        return self._library.drafts()
+
+    def draft_drop(self, draft_id: str) -> None:
+        self._library.drop_draft(draft_id)
+
+    def draft_save(self, draft_id: str, name: str, tags: list) -> dict:
+        voice = self._library.promote_draft(draft_id, name.strip() or "New voice")
+        return self._library.update_voice(voice["id"], {"tags": tags})
+
+    # ---- generation ---------------------------------------------------------------------------
+    def _generate(self, job, runtime: str, lines: list, takes: int, seed, params: dict, presets: list,
+                  check_words: bool, batch: str | None) -> dict:
+        """lines x takes generations, sent to the model in chunks of the runtime's batch size.
+
+        A chunk is one model call with one seed (the GPU runs 8 lines in about the time of 1-2), so the
+        recorded seed of a take is its CHUNK's seed plus its position in the chunk.
+        """
+        worker = self._pool.get(runtime)
+        self._pool.release_others(runtime)
+        voices = {}
+        work = []
+        for line in lines:
+            voice = voices.setdefault(line["voice"], self._library.voice(line["voice"]))
+            language = line.get("language") or voice.get("language") or "English"
+            work += [(line, voice, language) for _ in range(takes)]
+        made, size, chunk_index = [], self._batch_size(runtime), 0
+        for start in range(0, len(work), size):
+            job.check()
+            chunk = work[start:start + size]
+            # a line's own seed wins when the whole chunk is that line (a reproducible re-take)
+            own = {c[0].get("seed") for c in chunk}
+            chunk_seed = _seed(own.pop() if len(own) == 1 and None not in own else seed, chunk_index)
+            chunk_index += 1
+            ids = [new_id("t") for _ in chunk]
+            label = self._t("p_chunk", a=start + 1, b=start + len(chunk), n=len(work))
+            job.report(label)
+            results = worker.call("clone", {
+                "seed": chunk_seed, "params": params,
+                "items": [{"text": line["text"], "language": language,
+                           "out": str(self._library.take_folder(take_id) / "take.wav"),
+                           "ref_audio": voice["reference_path"], "ref_text": voice.get("reference_text", "")}
+                          for take_id, (line, voice, language) in zip(ids, chunk)]},
+                on_progress=lambda p: job.report(f"{label}: {p}"))["takes"]
+            for take_id, (line, voice, language), result in zip(ids, chunk, results):
+                folder = self._library.take_folder(take_id)
+                take = {"id": take_id, "voice_id": voice["id"], "voice_name": voice.get("name"),
+                        "text": line["text"], "language": language, "seed": chunk_seed,
+                        "batch_position": result.get("batch_position"), "batch_size": result.get("batch_size"),
+                        "params": params, "runtime": runtime, "model": result.get("model"),
+                        "duration": result.get("duration"), "gen_seconds": result.get("seconds"),
+                        "created": time.strftime("%Y-%m-%d %H:%M:%S"),
+                        "starred": False, "fx": [], "batch": batch, "line_id": line.get("line_id")}
+                for preset in presets:
+                    radio.render(str(folder / "take.wav"), preset, str(folder / f"{preset}.wav"))
+                    take["fx"].append(preset)
+                if check_words:
+                    job.report(f"{label}: {self._t('p_check')}")
+                    take["asr"] = self._pool.get("asr").call("check", {"path": str(folder / "take.wav"),
+                                                                       "text": line["text"], "language": language})
+                self._library.save_take(take)
+                made.append(take_id)
+        return {"takes": made}
+
+    def _batch_size(self, runtime: str) -> int:
+        spec = self._engines.get(runtime)
+        if spec is None:
+            raise ValueError(self._t("no_engine"))
+        return max(1, int(spec.get("batch_size", 4)))
+
+    def generate(self, voice_id: str, text: str, language: str, takes: int, seed, runtime: str, params: dict,
+                 presets: list, check_words: bool) -> dict:
+        if not text.strip():
+            raise ValueError(self._t("empty_text"))
+        lines = [{"voice": voice_id, "text": text.strip(), "language": language}]
+        takes = max(1, min(int(takes), 10))
+        return self._jobs.submit("generate", self._t("job_generate", text=text.strip()[:40]),
+                                 lambda job: self._generate(job, runtime, lines, takes, seed, params, presets,
+                                                            check_words, None))
+
+    def takes(self, voice_id=None, batch=None, limit: int = 300) -> list:
+        return self._library.takes(voice_id or None, batch, limit)
+
+    def take_update(self, take_id: str, changes: dict) -> dict:
+        allowed = {k: v for k, v in changes.items() if k in ("starred", "note")}
+        return self._library.update_take(take_id, allowed)
+
+    def take_delete(self, take_id: str) -> None:
+        self._library.delete_take(take_id)
+
+    def take_fx(self, take_id: str, preset: str) -> dict:
+        take = self._library.take(take_id)
+        folder = Path(take["path"]).parent
+        radio.render(take["path"], preset, str(folder / f"{preset}.wav"))
+        if preset not in take.get("fx", []):
+            take["fx"] = [*take.get("fx", []), preset]
+        return self._library.save_take({k: v for k, v in take.items() if k not in ("path", "fx_paths")})
+
+    def take_check(self, take_id: str) -> dict:
+        take = self._library.take(take_id)
+
+        def run(job):
+            job.report(self._t("p_check"))
+            result = self._pool.get("asr").call("check", {"path": take["path"], "text": take["text"],
+                                                          "language": take.get("language", "English")},
+                                                on_progress=job.report)
+            self._library.update_take(take_id, {"asr": result})
+            return result
+        return self._jobs.submit("asr", self._t("job_check"), run)
+
+    # ---- batch --------------------------------------------------------------------------------
+    def batch_parse(self, text: str) -> list:
+        """CSV/TSV with a 'text' column (optional id, voice, language, seed) or one line per row."""
+        text = text.lstrip("﻿")
+        first = text.splitlines()[0] if text.strip() else ""
+        rows = []
+        if "text" in [c.strip().lower() for c in first.replace("\t", ",").replace(";", ",").split(",")]:
+            delimiter = max(("\t", ";", ","), key=first.count)
+            for row in csv.DictReader(io.StringIO(text), delimiter=delimiter):
+                row = {(k or "").strip().lower(): (v or "").strip() for k, v in row.items()}
+                if row.get("text"):
+                    rows.append(row)
+        else:
+            rows = [{"text": line.strip()} for line in text.splitlines() if line.strip()]
+        for index, row in enumerate(rows, 1):
+            # ids become file names: keep their case (VO_EN_ready_01), drop only unsafe characters
+            row["id"] = re.sub(r"[^\w\-.]+", "_", row["id"]).strip("._") if row.get("id") else ""
+            row["id"] = row["id"] or f"L{index:03d}"
+        return rows
+
+    def batch_run(self, name: str, rows: list, default_voice: str, language: str, takes: int, seed, runtime: str,
+                  params: dict, presets: list, check_words: bool) -> dict:
+        voices = self._library.voices()
+        by_key = {v["id"].lower(): v["id"] for v in voices} | {v.get("name", "").lower(): v["id"] for v in voices}
+        name = name.strip() or time.strftime("batch-%Y%m%d-%H%M")
+        lines = []
+        for row in rows:
+            voice = by_key.get((row.get("voice") or "").lower(), default_voice)
+            if not voice:
+                raise ValueError(self._t("row_no_voice", id=row["id"]))
+            line = {"voice": voice, "text": row["text"], "language": row.get("language") or language,
+                    "line_id": row["id"]}
+            if row.get("seed"):
+                line["seed"] = int(row["seed"])
+            lines.append(line)
+        takes = max(1, min(int(takes), 10))
+        return self._jobs.submit("batch", self._t("job_batch", name=name, lines=len(lines), takes=takes),
+                                 lambda job: self._generate(job, runtime, lines, takes, seed, params, presets,
+                                                            check_words, name))
+
+    def batches(self) -> list:
+        return self._library.batches()
+
+    def batch_export(self, name: str, folder: str, variant: str) -> dict:
+        """One file per line: the starred take, else the best word score, else the newest."""
+        takes = self._library.takes(batch=name, limit=100000)
+        by_line: dict[str, list] = {}
+        for take in takes:
+            by_line.setdefault(take.get("line_id") or take["id"], []).append(take)
+        target = Path(folder)
+        target.mkdir(parents=True, exist_ok=True)
+        manifest = io.StringIO()
+        writer = csv.writer(manifest)
+        writer.writerow(["id", "file", "text", "voice", "seed", "take", "word_score"])
+        exported, missing = 0, []
+        for line_id, items in sorted(by_line.items()):
+            items.sort(key=lambda t: (not t.get("starred"), -(t.get("asr") or {}).get("score", 0), t["id"]))
+            take = items[0]
+            source = take["path"] if variant in ("", "dry", None) else take.get("fx_paths", {}).get(variant)
+            if not source:
+                if variant in radio.PRESETS:
+                    source = self.take_fx(take["id"], variant)["fx_paths"][variant]
+                else:
+                    missing.append(line_id)
+                    continue
+            file_name = f"{line_id}.wav"
+            shutil.copyfile(source, target / file_name)
+            writer.writerow([line_id, file_name, take["text"], take.get("voice_name"), take.get("seed"), take["id"],
+                             (take.get("asr") or {}).get("score", "")])
+            exported += 1
+        (target / f"{slug(name)}-manifest.csv").write_bytes(manifest.getvalue().encode("utf-8-sig"))
+        return {"exported": exported, "missing": missing, "folder": str(target)}

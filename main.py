@@ -1,0 +1,76 @@
+"""Voice Studio: a desktop app for local text-to-speech, voice design and voice cloning."""
+from __future__ import annotations
+
+import sys
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from studio.settings import FROZEN, LOGS, RESOURCES, VERSION  # noqa: E402
+
+# A windowed app has no console: the app's output and every uncaught error go to logs/app.log, in UTF-8.
+LOGS.mkdir(parents=True, exist_ok=True)
+_log = open(LOGS / "app.log", "a", encoding="utf-8", buffering=1)
+if sys.stdout is None or FROZEN or "pythonw" in Path(sys.executable).name.lower():
+    sys.stdout = sys.stderr = _log
+else:
+    sys.stdout.reconfigure(encoding="utf-8", errors="backslashreplace")
+    sys.stderr.reconfigure(encoding="utf-8", errors="backslashreplace")
+print(f"--- Voice Studio {VERSION} start {time.strftime('%Y-%m-%d %H:%M:%S')}", file=_log)
+
+import webview  # noqa: E402
+
+from studio.api import Api  # noqa: E402
+
+
+def selftest() -> int:
+    """`VoiceStudio.exe --selftest [--generate]`: no window; checks resources, packs and engines.
+
+    Writes logs/selftest.json and returns 0 when every installed engine answers.
+    """
+    import json
+    api = Api()
+    state = api.state()
+    report = {"version": VERSION, "frozen": FROZEN, "resources": str(RESOURCES),
+              "ui": (RESOURCES / "ui" / "index.html").exists(), "workers": (RESOURCES / "workers").is_dir(),
+              "data_root": state["data_root"], "packs": [(p["id"], p["ok"]) for p in state["packs"]],
+              "engines": {}, "asr": None, "generate": None}
+    ok = report["ui"] and report["workers"]
+    for engine in [e["id"] for e in state["engines"]] + (["asr"] if state["asr"] else []):
+        try:
+            info = api._pool.get(engine).call("info") if engine != "asr" else api._pool.get("asr").call(
+                "check", {"path": str(RESOURCES / "assets" / "selftest.wav"), "text": "", "language": "English"})
+            report["engines" if engine != "asr" else "asr"] = ({**report["engines"], engine: info}
+                                                              if engine != "asr" else info)
+        except Exception as error:
+            ok = False
+            report["engines"][engine] = f"ERROR {error}"
+    if "--generate" in sys.argv and state["engines"] and api.voices():
+        job = api.generate(api.voices()[0]["id"], "Voice Studio self test.", "English", 1, 1, state["default_engine"],
+                           {}, [], False)
+        while (current := api.job(job["id"]))["state"] not in ("done", "error", "cancelled"):
+            time.sleep(0.5)
+        report["generate"] = {"state": current["state"], "error": current["error"]}
+        ok &= current["state"] == "done"
+        for take_id in (current.get("result") or {}).get("takes", []):
+            api.take_delete(take_id)
+    api._shutdown()
+    report["ok"] = bool(ok)
+    (LOGS / "selftest.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+    return 0 if ok else 1
+
+
+def main() -> None:
+    if "--selftest" in sys.argv:
+        sys.exit(selftest())
+    api = Api()
+    window = webview.create_window(f"Voice Studio {VERSION}", str(RESOURCES / "ui" / "index.html"), js_api=api,
+                                   width=1380, height=900, min_size=(900, 600), background_color="#0e1013")
+    api._attach(window)
+    window.events.closed += api._shutdown
+    webview.start(debug="--debug" in sys.argv)
+
+
+if __name__ == "__main__":
+    main()
