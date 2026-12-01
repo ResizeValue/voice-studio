@@ -29,6 +29,10 @@ Japanese and Korean.
    runtime and the models, downloads them (resuming after an interruption), checks their SHA-256 and
    installs them. Each pack can also be downloaded on its own.
 
+An installed copy **updates itself**: on start it checks the latest GitHub release, downloads a newer
+installer in the background (checked against GitHub's SHA-256) and installs it when you press
+**Restart and update** or close the app. You can turn this off on the Models tab.
+
 The app itself is ~130 MB and holds no model. Models and their Python runtimes are separate packs,
 so you download only what you use. A pack zip you already have installs with **Install from .zip…**.
 

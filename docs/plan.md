@@ -1,6 +1,7 @@
 # Voice Studio - plan
 
-Status (2026-12-01): 0.3.0 downloads packs itself. The Models tab reads `catalog.json` (GitHub raw, with
+Status (2026-12-01): 0.3.3 is current: it downloads packs itself and updates itself.
+0.3.0 downloaded packs itself. The Models tab reads `catalog.json` (GitHub raw, with
 the bundled copy as the offline fallback), recommends a runtime for the GPU it finds, and downloads, joins,
 verifies and installs packs. Packs are the `packs-2026.12.1` GitHub release, with zips over 2 GiB split into
 parts. Verified head-less: `tools/download_test.py` interrupted and resumed downloads from GitHub, SHA-256
@@ -17,6 +18,14 @@ matched, and the downloaded CPU runtime runs.
   "Download recommended", per-pack download / update, resume over HTTP Range, multi-part packs,
   disk-space check, SHA-256 check, install and cleanup; `tools/make_catalog.py`, `tools/split_parts.py`,
   `tools/download_test.py`, `tools/check_catalog.py`.
+
+- 0.3.1: HTTPS in the frozen app (the app venv's base Python had an ssl module that failed once bundled;
+  rebuilt on uv's standard CPython; tools/release.ps1 now runs `--selftest --check-update`).
+- 0.3.2: self-update (`studio/updater.py`): GitHub releases/latest, background download, SHA-256 from the
+  asset digest, silent Inno install started directly (a detached cmd hung on `timeout`), never a downgrade.
+- 0.3.3: relaunch after the update with `--after-update` (waits, retries while fresh DLLs are locked).
+  Verified: 0.3.2 `--selftest --apply-update` reinstalled itself from GitHub; the 0.3.3 setup run as the
+  updater runs it installed and reopened the app.
 
 ## Next
 
