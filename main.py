@@ -18,6 +18,16 @@ else:
     sys.stdout.reconfigure(encoding="utf-8", errors="backslashreplace")
     sys.stderr.reconfigure(encoding="utf-8", errors="backslashreplace")
 print(f"--- Voice Studio {VERSION} start {time.strftime('%Y-%m-%d %H:%M:%S')}", file=_log)
+if "--diag-ssl" in sys.argv:
+    import os
+    import ssl
+    try:
+        ssl.create_default_context()
+        print("ssl before webview: ok", ssl.OPENSSL_VERSION, file=_log)
+    except Exception as _error:
+        print("ssl before webview: FAIL", repr(_error), getattr(_error, "filename", None), file=_log)
+    print("env:", {k: v for k, v in os.environ.items() if "SSL" in k or "OPENSSL" in k or k == "PATH"}, file=_log)
+    print("cwd:", os.getcwd(), "exe:", sys.executable, file=_log)
 
 import webview  # noqa: E402
 
@@ -74,8 +84,10 @@ def selftest() -> int:
                 updater.run_installer(setup, relaunch=False)  # reinstalls in place once this process exits
                 report["update"]["applied"] = True
         except Exception as error:
+            import traceback
             ok = False
             report["update"] = f"ERROR {type(error).__name__}: {error}"
+            report["update_trace"] = traceback.format_exc()
     api._pool.stop_all()
     report["ok"] = bool(ok)
     (LOGS / "selftest.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")

@@ -3,7 +3,7 @@
 ; Per-user install, no admin rights. Uninstalling keeps the user's voices, takes and packs
 ; (they live in the data folder, Documents\Voice Studio by default, never in the program folder).
 #ifndef Version
-  #define Version "0.3.0"
+  #define Version "0.3.1"
 #endif
 
 [Setup]

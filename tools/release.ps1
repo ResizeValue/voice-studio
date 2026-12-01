@@ -12,8 +12,9 @@ Write-Host "Voice Studio $version"
 & $py -m PyInstaller build\VoiceStudio.spec --noconfirm --distpath dist --workpath build\work
 if ($LASTEXITCODE) { throw 'PyInstaller failed' }
 
-# the frozen app must start, find its resources and answer without a window
-$test = Start-Process -FilePath dist\VoiceStudio\VoiceStudio.exe -ArgumentList '--selftest' -PassThru -Wait
+# the frozen app must start, find its resources, answer without a window and reach GitHub over HTTPS
+# (--check-update: a build on a non-standard base Python once shipped with a broken ssl module)
+$test = Start-Process -FilePath dist\VoiceStudio\VoiceStudio.exe -ArgumentList '--selftest','--check-update' -PassThru -Wait
 Get-Content "$env:LOCALAPPDATA\VoiceStudio\logs\selftest.json" -Raw | Write-Host
 if ($test.ExitCode) { throw "self-test failed (exit $($test.ExitCode))" }
 

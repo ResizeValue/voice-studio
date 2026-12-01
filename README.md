@@ -72,7 +72,7 @@ Clone only your own voice, or a voice you have the right to use. The app asks yo
 Windows, Python 3.12 and [uv](https://docs.astral.sh/uv/):
 
 ```powershell
-uv venv runtimes\app --python 3.12
+uv venv runtimes\app --python 3.12 --managed-python   # a standard CPython (see tools\release.ps1)
 uv pip install --python runtimes\app\Scripts\python.exe pywebview numpy scipy soundfile pyinstaller pillow
 runtimes\app\Scripts\python.exe main.py          # run from source (data folder: see above)
 powershell -File tools\release.ps1               # exe + installer (Inno Setup 6) + portable zip
