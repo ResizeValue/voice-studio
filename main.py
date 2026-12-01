@@ -29,9 +29,38 @@ if "--diag-ssl" in sys.argv:
     print("env:", {k: v for k, v in os.environ.items() if "SSL" in k or "OPENSSL" in k or k == "PATH"}, file=_log)
     print("cwd:", os.getcwd(), "exe:", sys.executable, file=_log)
 
-import webview  # noqa: E402
+def _after_update_retry() -> None:
+    """Started by the installer right after a silent update (--after-update [--attempt N]): the fresh
+    DLLs can still be locked (installer finishing, antivirus scanning them) and an import then fails with
+    "being used by another process". Wait, and on failure start again instead of showing nothing."""
+    attempt = int(sys.argv[sys.argv.index("--attempt") + 1]) if "--attempt" in sys.argv else 0
+    if attempt >= 5:
+        return
+    import subprocess
+    time.sleep(3)
+    args, skip = [], False
+    for arg in sys.argv[1:]:  # everything but an old "--attempt N"
+        if skip or arg == "--attempt":
+            skip = not skip
+            continue
+        args.append(arg)
+    subprocess.Popen([sys.executable, *args, "--attempt", str(attempt + 1)], close_fds=True)
+    sys.exit(0)
 
-from studio.api import Api  # noqa: E402
+
+if "--after-update" in sys.argv and "--attempt" not in sys.argv:
+    time.sleep(3)  # let the installer and the antivirus let go of the new files
+try:
+    import webview  # noqa: E402
+
+    from studio.api import Api  # noqa: E402
+except (ImportError, OSError):
+    if "--after-update" not in sys.argv:
+        raise
+    import traceback
+    traceback.print_exc()
+    _after_update_retry()
+    raise
 
 
 def selftest() -> int:
