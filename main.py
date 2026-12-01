@@ -128,7 +128,7 @@ def main() -> None:
     if "--selftest" in sys.argv:
         sys.exit(selftest())
     api = Api()
-    window = webview.create_window(f"Voice Studio {VERSION}", str(RESOURCES / "ui" / "index.html"), js_api=api,
+    window = webview.create_window(f"Voice Studio {VERSION} · Blacksmith Forge", str(RESOURCES / "ui" / "index.html"), js_api=api,
                                    width=1380, height=900, min_size=(900, 600), background_color="#0e1013")
     api._attach(window)
     window.events.closed += api._shutdown

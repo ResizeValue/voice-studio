@@ -52,6 +52,8 @@ def main() -> None:
     assets.mkdir(exist_ok=True)
     big = draw()
     big.resize((512, 512), Image.LANCZOS).save(assets / "icon.png")
+    # the window serves files from ui/ only: its own copy for the side bar
+    big.resize((96, 96), Image.LANCZOS).save(ROOT / "ui" / "icon.png")
     sizes = [16, 20, 24, 32, 40, 48, 64, 128, 256]
     frames = [big.resize((s, s), Image.LANCZOS) for s in sizes]
     frames[-1].save(assets / "icon.ico", sizes=[(s, s) for s in sizes], append_images=frames[:-1])

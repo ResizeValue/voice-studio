@@ -15,10 +15,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 ORDER = ["runtime-torch-rocm", "runtime-torch-cpu", "qwen3-tts-1.7b-base", "qwen3-tts-1.7b-voicedesign", "whisper-small"]
 INFO = {
-    "runtime-torch-rocm": {"recommended": "amd-rdna4", "optional": False, "description": {
+    "runtime-torch-rocm": {"recommended": "amd-rdna4", "optional": False,
+                           "license": "PyTorch BSD-3 · ROCm (AMD) · Python PSF", "description": {
         "en": "Runtime for AMD Radeon RX 9000 GPUs (ROCm 7.2.1, Adrenalin 26.2.2 or newer). About 8x faster than the CPU.",
         "uk": "Рушій для відеокарт AMD Radeon RX 9000 (ROCm 7.2.1, Adrenalin 26.2.2 або новіший). Приблизно в 8 разів швидший за CPU."}},
-    "runtime-torch-cpu": {"recommended": "any", "optional": False, "description": {
+    "runtime-torch-cpu": {"recommended": "any", "optional": False,
+                          "license": "PyTorch BSD-3 · Python PSF", "description": {
         "en": "Runtime that works on any x64 PC, on the processor. Slower: a short line takes about 10 seconds.",
         "uk": "Рушій, що працює на будь-якому x64 ПК, на процесорі. Повільніший: коротка репліка — близько 10 секунд."}},
     "qwen3-tts-1.7b-base": {"recommended": "any", "optional": False, "description": {

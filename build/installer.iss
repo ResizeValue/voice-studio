@@ -3,7 +3,7 @@
 ; Per-user install, no admin rights. Uninstalling keeps the user's voices, takes and packs
 ; (they live in the data folder, Documents\Voice Studio by default, never in the program folder).
 #ifndef Version
-  #define Version "0.3.3"
+  #define Version "0.3.4"
 #endif
 
 [Setup]
@@ -11,7 +11,7 @@ AppId={{6B0C5F2E-6E1B-4B7E-9D8E-5A51C0F1A7D3}
 AppName=Voice Studio
 AppVersion={#Version}
 AppVerName=Voice Studio {#Version}
-AppPublisher=Voice Studio
+AppPublisher=Blacksmith Forge
 AppPublisherURL=https://github.com/ResizeValue/voice-studio
 AppSupportURL=https://github.com/ResizeValue/voice-studio/issues
 DefaultDirName={autopf}\Voice Studio

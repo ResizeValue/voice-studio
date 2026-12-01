@@ -12,7 +12,7 @@
       "unpacked_bytes": 6953250644,
       "sha256": "6afd8caaba233f2b0ece955af203bcdb25ae0facba1b2b106051d5898c24d57d",
       "urls": [],
-      "license": "PyTorch BSD-3-Clause; Python PSF; package licenses in python/Lib/site-packages",
+      "license": "PyTorch BSD-3 · ROCm (AMD) · Python PSF",
       "recommended": "amd-rdna4",
       "optional": false,
       "description": {
@@ -44,7 +44,7 @@
       "unpacked_bytes": 1340756985,
       "sha256": "b1890ea669fa53ee21593d7cd0c0f873e87115b15064a617b26b59a0a11b53c1",
       "urls": [],
-      "license": "PyTorch BSD-3-Clause; Python PSF; package licenses in python/Lib/site-packages",
+      "license": "PyTorch BSD-3 · Python PSF",
       "recommended": "any",
       "optional": false,
       "description": {

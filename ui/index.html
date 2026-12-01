@@ -8,7 +8,7 @@
 <body>
 <div class="app">
   <nav class="side">
-    <div class="brand"><img src="../assets/icon.png" alt="">VOICE<span>STUDIO</span></div>
+    <div class="brand"><img src="icon.png" alt=""><div><div class="brand-name">VOICE<span>STUDIO</span></div><div class="brand-by">by Blacksmith Forge</div></div></div>
     <button class="nav active" data-tab="speak" data-i18n="nav.speak"></button>
     <button class="nav" data-tab="voices" data-i18n="nav.voices"></button>
     <button class="nav" data-tab="create" data-i18n="nav.create"></button>
@@ -16,6 +16,7 @@
     <button class="nav" data-tab="models" data-i18n="nav.models"></button>
     <label class="side-lang"><span data-i18n="ui.language"></span><select id="uiLang"></select></label>
     <div class="side-foot" id="libraryPath"></div>
+    <button class="maker" id="makerLink" title="Blacksmith Forge"><img src="forge.png" alt=""><span>Blacksmith Forge</span></button>
   </nav>
 
   <main>
@@ -53,7 +54,7 @@
           </div>
         </div>
         <div class="panel">
-          <div class="row">
+          <div class="row bar">
             <h3 class="grow" data-i18n="speak.takes"></h3>
             <label class="inline"><input type="checkbox" id="takesAll"> <span data-i18n="speak.allVoices"></span></label>
           </div>
@@ -94,7 +95,7 @@
         </div>
         <div class="panel">
           <h3><span data-i18n="clone.title"></span> <span class="muted" data-i18n="clone.sub"></span></h3>
-          <div class="row">
+          <div class="row bar">
             <button id="cloneFile" data-i18n="clone.pick"></button>
             <span class="muted grow" id="clonePath" data-i18n="clone.noFile"></span>
             <button class="ghost" id="clonePlay" disabled>▶</button>
@@ -142,7 +143,7 @@
           <div id="batchPreviewTable"></div>
         </div>
         <div class="panel">
-          <div class="row">
+          <div class="row bar">
             <h3 class="grow" data-i18n="batch.list"></h3>
             <select id="batchPick"></select>
           </div>
@@ -163,10 +164,11 @@
           <h3 data-i18n="models.title"></h3>
           <p class="hint" data-i18n="models.explain"></p>
           <div id="modelHints"></div>
-          <div class="row">
+          <div class="row bar">
             <h3 class="grow" data-i18n="store.title"></h3>
+            <span class="muted" id="storeAllDone" hidden></span>
+            <button class="ghost" id="storeRefresh" data-i18n="models.rescan"></button>
             <button class="primary" id="storeRecommended" data-i18n="store.getRecommended"></button>
-            <button class="ghost small" id="storeRefresh" data-i18n="models.rescan"></button>
           </div>
           <div class="hint" id="storeInfo"></div>
           <div id="storeList" class="takes"></div>
@@ -182,8 +184,8 @@
           <h3 data-i18n="models.engines"></h3>
           <div id="engineList"></div>
           <h3 data-i18n="models.data"></h3>
-          <div class="row">
-            <code class="grow" id="dataRoot"></code>
+          <div class="row bar">
+            <code class="grow path" id="dataRoot"></code>
             <button class="small" id="dataRootChange" data-i18n="models.change"></button>
           </div>
           <p class="hint" data-i18n="models.dataHint"></p>
@@ -193,9 +195,18 @@
             <button class="small" id="updateCheck" data-i18n="update.check"></button>
           </div>
           <div class="hint" id="updateState"></div>
-          <div class="row">
-            <button class="small ghost" id="openLogs" data-i18n="models.logs"></button>
-            <span class="muted grow" id="appVersion"></span>
+          <h3 data-i18n="about.title"></h3>
+          <div class="about">
+            <img src="forge.png" alt="">
+            <div class="grow">
+              <div><b>Voice Studio</b> <span class="muted" id="appVersion"></span></div>
+              <div class="muted" data-i18n="about.by"></div>
+              <div class="row bar">
+                <button class="small ghost" id="aboutGithub">GitHub</button>
+                <button class="small ghost" id="aboutDiscord">Discord</button>
+                <button class="small ghost" id="openLogs" data-i18n="models.logs"></button>
+              </div>
+            </div>
           </div>
         </div>
       </div>

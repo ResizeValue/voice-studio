@@ -329,7 +329,7 @@ function renderModels() {
     box.appendChild(node);
   }
   $("dataRoot").textContent = S.state.data_root;
-  $("appVersion").textContent = t("models.version", { v: S.state.version });
+  $("appVersion").textContent = S.state.version;
 }
 function fillRuntimes() {
   document.querySelectorAll(".runtimeSelect").forEach((s) => fillSelect(s, S.state.engines.map((r) => [r.id, r.label]), s.value || S.state.default_engine));
@@ -356,9 +356,12 @@ function renderUpdate(u) {
     $("updateNow").textContent = u.state === "ready" ? t("update.now") : t("update.page");
   }
   $("autoUpdate").checked = !!u.auto;
+  // the bar above says what is available; here only the state of the check itself
   $("updateState").textContent = {
     checking: t("update.checking"), none: t("update.none", { v: u.version }), error: t("update.error", { e: u.error || "" }),
-  }[u.state] || text || "";
+    ready: t("update.readyShort", { v }), downloading: t("update.downloading", { v, p: u.progress || "" }),
+    available: t("update.available", { v }),
+  }[u.state] || "";
 }
 async function pollUpdate() {
   try { renderUpdate(await api.update_status()); } catch (e) { return; }
@@ -397,8 +400,10 @@ function renderStore() {
     list.appendChild(node);
   }
   const wanted = st.items.filter((x) => x.recommended && x.state !== "installed");
-  $("storeRecommended").disabled = !wanted.length;
-  $("storeRecommended").title = wanted.length ? wanted.map((x) => x.name).join(", ") : t("store.none");
+  $("storeRecommended").hidden = !wanted.length;  // nothing to get: say so instead of a dead button
+  $("storeRecommended").title = wanted.map((x) => x.name).join(", ");
+  $("storeAllDone").hidden = !!wanted.length;
+  $("storeAllDone").textContent = "✓ " + t("store.none");
 }
 async function startDownload(ids) {
   const job = await call("packs_download", ids);
@@ -418,6 +423,9 @@ $("packsInstall").onclick = async () => {
 };
 $("dataRootChange").onclick = async () => { const s = await call("set_data_root"); if (s) { S.state = s; applyState(); await loadVoices(); renderModels(); } };
 $("openLogs").onclick = () => call("open_folder", S.state.logs + "/app.log");
+$("aboutGithub").onclick = () => call("open_link", "github");
+$("aboutDiscord").onclick = () => call("open_link", "discord");
+$("makerLink").onclick = () => call("open_link", "discord");
 $("noEngineGo").onclick = () => showTab("models");
 
 // ---------------------------------------------------------------- jobs

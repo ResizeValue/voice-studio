@@ -121,6 +121,13 @@ class Api:
         info = self._update.get("info") or {}
         webbrowser.open(info.get("page") or f"https://github.com/{updater.REPO}/releases/latest")
 
+    def open_link(self, name: str) -> None:
+        """Open one of the app's own pages in the browser (a fixed list: the page cannot ask for any URL)."""
+        links = {"github": f"https://github.com/{updater.REPO}", "discord": "https://discord.gg/xhBR4y22gg",
+                 "releases": f"https://github.com/{updater.REPO}/releases"}
+        if name in links:
+            webbrowser.open(links[name])
+
     def set_auto_update(self, enabled: bool) -> dict:
         self._settings = settings_module.save({"auto_update": bool(enabled)})
         return self.update_status()

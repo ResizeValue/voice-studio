@@ -17,7 +17,7 @@ RESOURCES = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[1]))
 APPDATA = Path(os.environ.get("APPDATA", Path.home())) / "VoiceStudio"
 LOGS = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "VoiceStudio" / "logs"
 SETTINGS_FILE = APPDATA / "settings.json"
-VERSION = "0.3.3"
+VERSION = "0.3.4"
 # Where the model packs can be downloaded (a public folder of zips); shown by "Download packs".
 DEFAULT_PACKS_URL = "https://github.com/ResizeValue/voice-studio#model-packs"
 
