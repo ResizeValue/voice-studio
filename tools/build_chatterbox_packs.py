@@ -231,7 +231,7 @@ def build_libs(out: Path, cache: Path, keep_cache: bool) -> None:
         "No GPL component is included (pykakasi, GPL-3.0, is deliberately left out).\n", encoding="utf-8")
     write_manifest(out, {
         "format": 1, "kind": "libs", "id": "libs-chatterbox", "name": "Chatterbox libraries", "version": VERSION,
-        "engine": "chatterbox", "site": "site", "data": "data", "runtimes": ["torch-cpu", "torch-rocm"],
+        "engine": "chatterbox", "site": "site", "data": "data", "runtimes": ["torch-cpu", "torch-rocm", "torch-cuda"],
         "python": "cp312-win_amd64",
         "license": "MIT (chatterbox-tts, resemble-perth, conformer, spacy-pkuseg, srsly); Apache-2.0 (s3tokenizer, "
                    "onnx, ml-dtypes, diffusers); BSD-3-Clause (omegaconf, antlr4). No GPL. See LICENSES.txt",
@@ -263,7 +263,7 @@ def build_model(kind: str, out: Path, download_dir: Path | None) -> None:
         "format": 1, "kind": "model", "id": spec["id"], "name": spec["name"], "engine": "chatterbox",
         "role": "clone", "variant": spec["variant"], **({"t3_checkpoint": spec["t3_checkpoint"]}
                                                         if "t3_checkpoint" in spec else {}),
-        "requires_libs": "libs-chatterbox", "runtimes": ["torch-rocm", "torch-cpu"], "license": "MIT",
+        "requires_libs": "libs-chatterbox", "runtimes": ["torch-rocm", "torch-cuda", "torch-cpu"], "license": "MIT",
         "source": f"https://huggingface.co/{HF_REPO}", "revision": HF_REVISION, "weights": "weights",
         "languages": spec["languages"], "params": PARAMS, "sample_rate": 24000, "version": VERSION})
 

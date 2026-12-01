@@ -1,7 +1,7 @@
 # Voice Studio - plan
 
-Status (2026-12-01): 0.4.0 is current: three engines (Qwen3-TTS, Kokoro, Chatterbox), packs downloaded and
-updated from inside the app, self-update.
+Status (2026-12-01): 0.5.0 is current: three engines (Qwen3-TTS, Kokoro, Chatterbox) on the CPU, an AMD RX 9000
+or an NVIDIA GPU, packs downloaded and updated from inside the app, self-update.
 0.3.0 downloaded packs itself. The Models tab reads `catalog.json` (GitHub raw, with
 the bundled copy as the offline fallback), recommends a runtime for the GPU it finds, and downloads, joins,
 verifies and installs packs. Packs are the `packs-2026.12.1` GitHub release, with zips over 2 GiB split into
@@ -35,6 +35,14 @@ matched, and the downloaded CPU runtime runs.
   tools/build_chatterbox_packs.py + docs/chatterbox.md. Verified through the app Api: Kokoro (CPU) and
   Chatterbox (GPU, English and Russian) with radio + Whisper; the downloaded Kokoro packs speak from their
   new folder; the frozen 0.4.0 exe's self-test answers on every engine.
+- 0.5.0: NVIDIA GPUs: the `runtime-torch-cuda` pack (torch 2.9.1+cu128, Turing / GTX 16 / RTX 20 and newer,
+  driver 570+), GPU profile "nvidia" (`download.hardware_profile`: an NVIDIA name with RTX or GTX 16).
+  The published model and libs packs list only torch-rocm / torch-cpu, so `packs.runs_on` treats a pack proven
+  on ROCm as runnable on CUDA (same torch API and version; no pack holds GPU code). `protocol.setup_torch`
+  is the one GPU set-up for every worker: it refuses with a plain reason when torch sees no GPU, and turns
+  MIOpen off on ROCm only (cuDNN stays on for CUDA). Verified on an AMD PC (no NVIDIA card here): the CUDA
+  runtime builds, Qwen / Kokoro / Chatterbox speak on it with --device cpu, the GPU engine refuses with the
+  driver message. NOT verified: generation on a real NVIDIA GPU - needs a tester.
 
 ## Next
 
@@ -43,7 +51,9 @@ matched, and the downloaded CPU runtime runs.
   to make_catalog (each single-part pack then has two hosts). An unused fine-grained token
   "voice-studio-packs-upload" (write access to that repo only) was created for this and can be deleted.
 - The Google Drive folder "Voice Studio Packs" (with packs.json only) is superseded by the GitHub release.
-- A CUDA runtime for NVIDIA; a Ukrainian-capable engine (none of the three speaks Ukrainian).
+- NVIDIA: confirm on a real card (a tester runs `--selftest --generate` with the CUDA runtime) and measure speed;
+  GTX 10xx (Pascal) would need a cu126 runtime.
+- A Ukrainian-capable engine (none of the three speaks Ukrainian).
 - Kokoro on the GPU is only ~1.5-2x the CPU (MIOpen off: slow convolutions, step-by-step LSTMs).
 - Chatterbox: no batching (one take per call), CPU RTF ~4.5; upstream is archived. Japanese left out (pykakasi is GPL).
 - Microphone recording; waveform view and reference trimming.

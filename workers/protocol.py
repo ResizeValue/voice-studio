@@ -34,6 +34,33 @@ def _send(message: dict) -> None:
     _REAL_STDOUT.flush()
 
 
+def fail_startup(message: str) -> None:
+    """Refuse to start with a reason the app shows (in place of the ready line), then exit."""
+    _send({"id": 0, "ok": False, "error": message})
+    sys.exit(1)
+
+
+def setup_torch(torch, device: str, threads: int) -> None:
+    """Threads on the CPU; on a GPU, check it is really there and pick the convolution backend.
+
+    ROCm and CUDA builds of torch both call the GPU "cuda" (torch.version.hip tells them apart).
+    ROCm: MIOpen's solver search costs seconds for every new tensor shape, and every take is a new length,
+    so cuDNN (= MIOpen there) is switched off (docs/gpu.md). CUDA: cuDNN is the fast path and stays on.
+    """
+    if device == "cpu":
+        torch.set_num_threads(threads)
+        torch.set_num_interop_threads(1)
+        return
+    if not torch.cuda.is_available():
+        if torch.version.hip:
+            fail_startup(f"torch {torch.__version__} sees no AMD GPU: this runtime needs a Radeon RX 9000 and "
+                         "Adrenalin 26.2.2 or newer. Use the CPU runtime on other PCs.")
+        fail_startup(f"torch {torch.__version__} sees no NVIDIA GPU: this runtime needs a GeForce GTX 16 / RTX 20 "
+                     "or newer and NVIDIA driver 570 or newer. Use the CPU runtime on other PCs.")
+    if torch.version.hip:
+        torch.backends.cudnn.enabled = False
+
+
 class Context:
     def __init__(self, request_id):
         self.request_id = request_id

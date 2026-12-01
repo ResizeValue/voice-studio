@@ -27,7 +27,7 @@ for stream in (sys.stdout, sys.stderr):  # print Cyrillic / CJK whatever the con
 from studio.workers import Worker, WorkerError  # noqa: E402
 
 PACKS = ROOT / "packs"
-RUNTIMES = {"cpu": ("runtime-torch-cpu", "cpu"), "rocm": ("runtime-torch-rocm", "cuda:0")}
+RUNTIMES = {"cpu": ("runtime-torch-cpu", "cpu"), "rocm": ("runtime-torch-rocm", "cuda:0"), "cuda": ("runtime-torch-cuda", "cuda:0")}
 LINE = "The relay tower went quiet an hour ago, so we are moving up the ridge before the storm hits."
 LONG = (
     "Command, this is Outpost Seven. We have reached the northern ridge and the relay tower is in sight. "

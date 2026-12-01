@@ -56,11 +56,7 @@ def _lib():
 
 REPO_ID = "hexgrad/Kokoro-82M"  # only a name here: it silences KPipeline's warning and selects the v1.0 G2P
 MODEL_NAME = "Kokoro-82M"
-if ARGS.device == "cpu":
-    torch.set_num_threads(ARGS.threads)
-    torch.set_num_interop_threads(1)
-else:
-    torch.backends.cudnn.enabled = False  # ROCm: no MIOpen solver searches (docs/gpu.md)
+protocol.setup_torch(torch, ARGS.device, ARGS.threads)  # CPU threads; GPU check, MIOpen off on ROCm
 
 _model = None
 _pipelines: dict = {}  # kokoro lang letter -> KPipeline

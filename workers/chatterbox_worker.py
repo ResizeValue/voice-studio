@@ -122,13 +122,7 @@ def _init_segmenter(self):
 cb_tokenizer.hf_hub_download = _local_hub_file
 cb_tokenizer.ChineseCangjieConverter._init_segmenter = _init_segmenter
 
-if ARGS.device == "cpu":
-    torch.set_num_threads(ARGS.threads)
-    torch.set_num_interop_threads(1)
-else:
-    # ROCm: MIOpen's solver search costs seconds for every new conv shape (S3Gen's decoder and HiFiGAN
-    # see a new length every take); without it the convs run through the plain kernels (docs/gpu.md).
-    torch.backends.cudnn.enabled = False
+protocol.setup_torch(torch, ARGS.device, ARGS.threads)  # CPU threads; GPU check, MIOpen off on ROCm
 
 SAMPLE_RATE = 24000  # S3GEN_SR: every Chatterbox model writes 24 kHz
 LANGUAGE_NAMES = dict(SUPPORTED_LANGUAGES)

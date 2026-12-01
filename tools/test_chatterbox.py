@@ -35,7 +35,8 @@ ENGLISH = {"contact": "Contact on the ridge, two hundred meters. Suppressing fir
            "hold": "Hold this position until the convoy is through. Nobody falls back."}
 RUSSIAN = {"ru-hold": "Держать позицию, пока колонна не пройдёт. Никто не отступает."}
 CHINESE = {"zh-hold": "守住阵地，等车队通过。谁也不许后退。"}
-RUNTIMES = {"torch-cpu": ("runtime-torch-cpu", "cpu"), "torch-rocm": ("runtime-torch-rocm", "cuda:0")}
+RUNTIMES = {"torch-cpu": ("runtime-torch-cpu", "cpu"), "torch-rocm": ("runtime-torch-rocm", "cuda:0"),
+            "torch-cuda": ("runtime-torch-cuda", "cuda:0")}
 DETECT = r"""
 import sys, json
 sys.path.insert(0, sys.argv[1])

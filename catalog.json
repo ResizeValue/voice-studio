@@ -35,6 +35,38 @@
       ]
     },
     {
+      "id": "runtime-torch-cuda",
+      "name": "PyTorch 2.9.1 · NVIDIA GPU (CUDA 12.8)",
+      "kind": "runtime",
+      "version": "2026.12.1",
+      "file": "runtime-torch-cuda-2026.12.1.zip",
+      "size_bytes": 3146883290,
+      "unpacked_bytes": 5456494537,
+      "sha256": "55b66cce3708206ec490a226d6728ac7dcdeefe7f7d153529f15215346572f30",
+      "urls": [],
+      "license": "PyTorch BSD-3 · CUDA, cuDNN (NVIDIA) · Python PSF",
+      "recommended": "nvidia",
+      "optional": false,
+      "description": {
+        "en": "Runtime for NVIDIA GPUs: GeForce GTX 16 / RTX 20 series or newer, driver 570 or newer (CUDA 12.8). Many times faster than the CPU.",
+        "uk": "Рушій для відеокарт NVIDIA: GeForce GTX 16 / RTX 20 або новіші, драйвер 570 або новіший (CUDA 12.8). У рази швидший за CPU."
+      },
+      "parts": [
+        {
+          "size_bytes": 1900000000,
+          "urls": [
+            "https://github.com/ResizeValue/voice-studio/releases/download/packs-2026.12.1/runtime-torch-cuda-2026.12.1.zip.001"
+          ]
+        },
+        {
+          "size_bytes": 1246883290,
+          "urls": [
+            "https://github.com/ResizeValue/voice-studio/releases/download/packs-2026.12.1/runtime-torch-cuda-2026.12.1.zip.002"
+          ]
+        }
+      ]
+    },
+    {
       "id": "runtime-torch-cpu",
       "name": "PyTorch 2.9.1 · CPU",
       "kind": "runtime",

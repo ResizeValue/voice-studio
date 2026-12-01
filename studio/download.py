@@ -4,7 +4,7 @@ catalog.json (in the GitHub repo, fetched from settings.catalog_url; the copy sh
 offline fallback):
   {"format": 1, "packs": [{"id", "name", "kind", "version", "file", "size_bytes", "unpacked_bytes",
                             "sha256", "urls": [...], "description": {"en": ..., "uk": ...},
-                            "recommended": "amd-rdna4" | "any" | null, "optional": bool}]}
+                            "recommended": "amd-rdna4" | "nvidia" | "any" | null, "optional": bool}]}
 
 A download goes to <packs>/.downloads/<file>.part, resumes with an HTTP Range request after an
 interruption, is checked against sha256, unpacked through packs.install_zip and then deleted.
@@ -63,9 +63,17 @@ def gpu_names() -> list:
         return []
 
 
+NVIDIA_TURING_OR_LATER = ("RTX", "GTX 16")  # GeForce RTX 20-50, GTX 16xx, RTX A-series / Ada workstation cards
+
+
 def hardware_profile(names: list) -> str:
-    # AMD's Windows ROCm wheels (7.2.1) target RDNA4; other cards use the CPU runtime.
-    return "amd-rdna4" if any("Radeon RX 9" in n for n in names) else "any"
+    """Which GPU runtime suits this PC. AMD's Windows ROCm wheels (7.2.1) target RDNA4; the CUDA 12.8 wheels
+    start at Turing, so a GTX 10xx or older card, like any other GPU, gets the CPU runtime."""
+    if any("Radeon RX 9" in n for n in names):
+        return "amd-rdna4"
+    if any("NVIDIA" in n.upper() and any(tag in n.upper() for tag in NVIDIA_TURING_OR_LATER) for n in names):
+        return "nvidia"
+    return "any"
 
 
 def _version(value) -> tuple:
@@ -82,7 +90,7 @@ def merge(catalog: dict, installed: list, profile: str) -> list:
             "update" if _version(mine.get("version")) < _version(entry.get("version")) else "installed")
         wanted = entry.get("recommended")
         recommended = bool(wanted) and (wanted == "any" or wanted == profile)
-        if entry["id"] == "runtime-torch-cpu" and profile == "amd-rdna4":
+        if entry["id"] == "runtime-torch-cpu" and profile in ("amd-rdna4", "nvidia"):
             recommended = False  # the GPU runtime replaces it there
         items.append({**entry, "state": state, "recommended": recommended,
                       "installed_version": mine.get("version") if mine else None})

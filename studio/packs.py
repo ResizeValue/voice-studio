@@ -3,7 +3,7 @@
 Three kinds, so one copy of a model works with every runtime that can run it:
 
   runtime   a relocatable Python with PyTorch and the engine libraries (tools/build_runtime.py)
-            {"kind": "runtime", "id", "name", "family": "torch-cpu" | "torch-rocm", "device", "batch_size",
+            {"kind": "runtime", "id", "name", "family": "torch-cpu" | "torch-rocm" | "torch-cuda", "device", "batch_size",
              "python": "python/python.exe", "provides": [...]}
   libs      extra Python packages for one engine, put in front of a runtime's own (sys.path[0]); they
             reuse its torch, so an engine with other pins costs megabytes, not a second runtime
@@ -39,6 +39,14 @@ QWEN_PARAMS = [
 # engines whose worker is generic: workers/<engine>_worker.py --site <libs> --device <d> --weights <model>...
 GENERIC_ENGINES = {"kokoro": "Kokoro 82M", "chatterbox": "Chatterbox"}
 SHORT = {"torch-rocm": "AMD GPU", "torch-cuda": "NVIDIA GPU", "torch-cpu": "CPU"}
+
+
+def runs_on(pack: dict, family: str) -> bool:
+    """Whether a model or libs pack runs on a runtime family. A pack proven on ROCm also runs on CUDA: ROCm's torch
+    is the same "cuda" API, same version and Python, and no pack holds GPU code of its own. The packs-2026.12.1
+    packs predate the CUDA runtime and list only torch-rocm / torch-cpu."""
+    families = pack.get("runtimes") or [family]
+    return family in families or (family == "torch-cuda" and "torch-rocm" in families)
 
 
 def _size(folder: Path) -> int:
@@ -89,7 +97,7 @@ def engines(packs: list, cache_dir: Path) -> dict:
     if base or design:
         for runtime in runtimes:
             family = runtime.get("family")
-            usable = [m for m in (base, design) if m and family in m.get("runtimes", [])]
+            usable = [m for m in (base, design) if m and runs_on(m, family)]
             if not usable or "qwen_tts" not in runtime.get("provides", []):
                 continue
             args = ["--device", runtime.get("device", "cpu"), "--hf-home", str(cache_dir / "hf")]
@@ -113,8 +121,8 @@ def engines(packs: list, cache_dir: Path) -> dict:
             continue
         for runtime in runtimes:
             family = runtime.get("family")
-            usable = [m for m in own if family in m.get("runtimes", [])]
-            if not usable or family not in extra.get("runtimes", [family]):
+            usable = [m for m in own if runs_on(m, family)]
+            if not usable or not runs_on(extra, family):
                 continue
             args = ["--site", extra["site_path"], "--device", runtime.get("device", "cpu")]
             for model in usable:

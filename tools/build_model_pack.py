@@ -42,17 +42,17 @@ SOFTWARE.
 PRESETS = {
     "qwen-base": {
         "id": "qwen3-tts-1.7b-base", "name": "Qwen3-TTS 1.7B Base (voice cloning)", "engine": "qwen",
-        "role": "clone", "runtimes": ["torch-rocm", "torch-cpu"], "license": "Apache-2.0",
+        "role": "clone", "runtimes": ["torch-rocm", "torch-cuda", "torch-cpu"], "license": "Apache-2.0",
         "source": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-Base", "revision": "fd4b254389122332181a7c3db7f27e918eec64e3",
         "languages": QWEN_LANGUAGES, "license_text": "apache"},
     "qwen-design": {
         "id": "qwen3-tts-1.7b-voicedesign", "name": "Qwen3-TTS 1.7B VoiceDesign (voices from a description)",
-        "engine": "qwen", "role": "design", "runtimes": ["torch-rocm", "torch-cpu"], "license": "Apache-2.0",
+        "engine": "qwen", "role": "design", "runtimes": ["torch-rocm", "torch-cuda", "torch-cpu"], "license": "Apache-2.0",
         "source": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign",
         "revision": "5ecdb67327fd37bb2e042aab12ff7391903235d3", "languages": QWEN_LANGUAGES, "license_text": "apache"},
     "whisper-small": {
         "id": "whisper-small", "name": "Whisper small (word check, transcription)", "engine": "whisper",
-        "role": "asr", "runtimes": ["torch-cpu", "torch-rocm"], "license": "MIT",
+        "role": "asr", "runtimes": ["torch-cpu", "torch-rocm", "torch-cuda"], "license": "MIT",
         "source": "https://huggingface.co/Systran/faster-whisper-small", "languages": ["99 languages"],
         "license_text": "mit"},
 }

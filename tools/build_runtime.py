@@ -50,6 +50,16 @@ KINDS = {
         "requires": "AMD Radeon RX 9000 series (RDNA4, gfx1201) with Adrenalin 26.2.2 or newer; "
                     "see AMD's ROCm on Windows compatibility matrix for other cards",
     },
+    # CUDA 12.8: the oldest toolkit with Blackwell (RTX 50); its wheels start at Turing (sm_75), so a GTX 10xx
+    # stays on the CPU runtime (studio/download.py hardware_profile).
+    "cuda": {
+        "id": "runtime-torch-cuda", "name": "PyTorch 2.9.1 · NVIDIA GPU (CUDA 12.8)", "family": "torch-cuda",
+        "device": "cuda:0", "batch_size": 8, "torch": ["torch==2.9.1+cu128", "torchaudio==2.9.1+cu128"],
+        "index": ["--index-url", "https://download.pytorch.org/whl/cu128", "--extra-index-url", "https://pypi.org/simple",
+                  "--index-strategy", "unsafe-best-match"],
+        "pins": ["torch==2.9.1+cu128", "torchaudio==2.9.1+cu128"],
+        "requires": "NVIDIA GeForce GTX 16 / RTX 20 series or newer (Turing and later) with driver 570 or newer",
+    },
 }
 
 

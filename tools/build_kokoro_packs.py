@@ -187,7 +187,7 @@ def build_model(packs_dir: Path, download_dir: Path) -> Path:
                  if lang["kokoro"] != "j" or JA]
     manifest = {"format": 1, "kind": "model", "id": "kokoro-82m", "name": "Kokoro 82M (fast, built-in voices)",
                 "engine": "kokoro", "role": "speak", "requires_libs": "libs-kokoro",
-                "runtimes": ["torch-cpu", "torch-rocm"], "license": "Apache-2.0",
+                "runtimes": ["torch-cpu", "torch-rocm", "torch-cuda"], "license": "Apache-2.0",
                 "source": f"https://huggingface.co/{REPO}", "revision": REVISION, "weights": "weights",
                 "languages": languages, "voices": [v for v in voices if v["language"] in
                                                    {lang["code"] for lang in languages}],
@@ -286,7 +286,7 @@ def build_libs(packs_dir: Path, runtimes: list, env) -> Path:
     shutil.copyfile(gpl, staging / "GPL-3.0.txt")
     size = _size(staging)
     manifest = {"format": 1, "kind": "libs", "id": "libs-kokoro", "name": "Kokoro libraries", "version": VERSION,
-                "engine": "kokoro", "site": "site", "runtimes": ["torch-cpu", "torch-rocm"],
+                "engine": "kokoro", "site": "site", "runtimes": ["torch-cpu", "torch-rocm", "torch-cuda"],
                 "python": "cp312-win_amd64", "license": LIBS_LICENSE, "packages": len(names),
                 "size_bytes": size}
     _write_json(staging / "pack.json", manifest)

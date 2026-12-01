@@ -35,13 +35,7 @@ import torch  # noqa: E402
 from qwen_tts import Qwen3TTSModel  # noqa: E402
 
 MODEL_DIRS = {kind: Path(path) for kind, path in (("base", ARGS.base), ("design", ARGS.design)) if path}
-if ARGS.device == "cpu":
-    torch.set_num_threads(ARGS.threads)
-    torch.set_num_interop_threads(1)
-else:
-    # ROCm: MIOpen's solver search costs ~10 s for every new output length in the speech decoder;
-    # without it the decoder takes 0.05-0.5 s (docs/gpu.md).
-    torch.backends.cudnn.enabled = False
+protocol.setup_torch(torch, ARGS.device, ARGS.threads)  # CPU threads; GPU check, MIOpen off on ROCm
 
 _loaded: dict = {}  # kind -> model; both 1.7B models fit together (~4 GB each, RAM or VRAM)
 _prompts: dict = {}

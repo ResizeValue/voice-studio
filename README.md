@@ -3,7 +3,7 @@
 # Voice Studio
 
 A desktop app for local text-to-speech on Windows. Write a line, pick a voice, get takes.
-Everything runs offline on your own PC, on the CPU or on an AMD Radeon GPU.
+Everything runs offline on your own PC: on the CPU, on an AMD Radeon RX 9000 or on an NVIDIA GPU.
 
 - **Speak**: any saved voice, several takes per line, reproducible seeds, starring the best take.
 - **Design voices from a description**: "a weathered sergeant in his fifties, low gravelly baritone…".
@@ -50,6 +50,7 @@ You need **one runtime** and **the models** you want.
 |---|---|---|---|
 | `runtime-torch-cpu` | runtime | 0.39 GB (1.3 GB unpacked) | PyTorch on the CPU. Works on any x64 PC; slow (a 2 s line takes ~10 s). |
 | `runtime-torch-rocm` | runtime | 2.5 GB (7.0 GB unpacked) | PyTorch on an **AMD Radeon RX 9000** GPU (ROCm 7.2.1, Adrenalin 26.2.2+). ~8× the CPU on batches. |
+| `runtime-torch-cuda` | runtime | 3.2 GB (5.5 GB unpacked) | PyTorch on an **NVIDIA** GPU: GeForce GTX 16 / RTX 20 or newer, driver 570+ (CUDA 12.8). |
 | `qwen3-tts-1.7b-base` | model | 4.5 GB | Speaking with saved voices and cloning recordings. **Needed to speak.** |
 | `qwen3-tts-1.7b-voicedesign` | model | 4.5 GB | Creating voices from a text description. |
 | `whisper-small` | model | 0.48 GB | Optional: word check of takes and transcription of recordings. |
@@ -62,8 +63,10 @@ own and reuses its PyTorch, so a new engine costs megabytes, not another runtime
 The packs are the [packs-2026.12.1 release](../../releases/tag/packs-2026.12.1) of this repository.
 The app reads the list from [`catalog.json`](catalog.json) (URLs, sizes, SHA-256); the copy shipped with the
 app is used when there is no network. To speak on an AMD GPU you need `runtime-torch-rocm` +
-`qwen3-tts-1.7b-base`; on any other PC `runtime-torch-cpu` + `qwen3-tts-1.7b-base`.
-NVIDIA GPUs: no CUDA runtime pack yet; `tools/build_runtime.py` is the place to add one.
+`qwen3-tts-1.7b-base`, on an NVIDIA GPU `runtime-torch-cuda` + `qwen3-tts-1.7b-base`, on any other PC
+`runtime-torch-cpu` + `qwen3-tts-1.7b-base`. Every model pack runs on every runtime.
+The NVIDIA runtime starts at Turing (GTX 16xx, RTX 20xx); a GTX 10xx or older card uses the CPU runtime.
+It is built and checked on the CPU, but not yet confirmed on an NVIDIA card: reports are welcome.
 
 ### Measured speed (Qwen3-TTS 1.7B Base, Ryzen 7 9700X / RX 9070 XT)
 
@@ -98,6 +101,7 @@ Packs:
 ```powershell
 python tools\build_runtime.py cpu  --out packs\runtime-torch-cpu
 python tools\build_runtime.py rocm --out packs\runtime-torch-rocm
+python tools\build_runtime.py cuda --out packs\runtime-torch-cuda
 python tools\build_model_pack.py qwen-base   --source <Qwen3-TTS-12Hz-1.7B-Base>        --out packs\qwen3-tts-1.7b-base
 python tools\build_model_pack.py qwen-design --source <Qwen3-TTS-12Hz-1.7B-VoiceDesign> --out packs\qwen3-tts-1.7b-voicedesign
 python tools\build_model_pack.py whisper-small --source <faster-whisper-small>          --out packs\whisper-small
@@ -132,6 +136,7 @@ Voice Studio is made by **Blacksmith Forge** and released under MIT. Every pack 
 
 - Qwen3-TTS and Kokoro-82M are Apache-2.0. Some of Kokoro's voices need attribution; it is in the pack's `NOTICE.txt`.
 - Chatterbox, Perth and Whisper are MIT.
-- PyTorch is BSD-3-Clause, and ROCm is AMD's.
+- PyTorch is BSD-3-Clause. ROCm is AMD's; the CUDA and cuDNN libraries in `runtime-torch-cuda` are NVIDIA's
+  redistributable components, shipped as the PyTorch wheels ship them.
 - `libs-kokoro` contains **GPL-3.0** components: espeak-ng and phonemizer-fork. They run only inside the separate Kokoro
   worker process, never linked into the MIT app. Their licences and source links are in the pack's `THIRD_PARTY.txt`.

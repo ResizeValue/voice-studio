@@ -2,7 +2,7 @@
 
     python tools/split_parts.py <upload folder> --out <upload folder>/parts
 
-A zip under the limit is hard-linked as its own single part. Writes <out>/parts.json:
+A zip under the limit is hard-linked as its own single part. Writes (adds to) <out>/parts.json:
 {file: [{"name", "size_bytes", "sha256"}]}. The app appends the parts back into the zip while
 downloading (studio/download.py); the whole zip's sha256 stays the check that matters.
 """
@@ -24,7 +24,9 @@ def main() -> None:
     args = parser.parse_args()
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
-    table = {}
+    table_path = out / "parts.json"
+    # zips cut earlier (and since deleted) keep their rows: a new pack adds to the table, never replaces it
+    table = json.loads(table_path.read_text(encoding="utf-8")) if table_path.exists() else {}
     for zip_path in sorted(Path(args.folder).glob("*.zip")):
         size = zip_path.stat().st_size
         parts = []
@@ -47,7 +49,7 @@ def main() -> None:
                     index += 1
         table[zip_path.name] = parts
         print(zip_path.name, "->", [p["name"] for p in parts], flush=True)
-    (out / "parts.json").write_text(json.dumps(table, indent=2) + "\n", encoding="utf-8")
+    table_path.write_text(json.dumps(table, indent=2) + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":
