@@ -81,7 +81,8 @@ def selftest() -> int:
             report["update"] = {"latest": info["latest"], "sha256_published": bool(info["sha256"]),
                                 "self_update": info["self_update"], "setup": setup}
             if "--apply-update" in sys.argv and info["self_update"]:
-                updater.run_installer(setup, relaunch=False)  # reinstalls in place once this process exits
+                # the real version guard applies: only the current release or newer is reinstalled
+                updater.run_installer(setup, relaunch="--relaunch" in sys.argv, setup_version=info["latest"])
                 report["update"]["applied"] = True
         except Exception as error:
             import traceback

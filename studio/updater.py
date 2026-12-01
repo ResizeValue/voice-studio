@@ -98,14 +98,17 @@ def _matches(path: Path, sha256: str | None) -> bool:
     return digest.hexdigest() == sha256
 
 
-def run_installer(setup: str, relaunch: bool) -> None:
-    """Start the silent install in a detached shell that outlives this process, then (optionally) the
-    updated app. The caller closes the window right after; Inno Setup waits for the old exe to exit."""
-    exe = app_folder() / "VoiceStudio.exe"
-    flags = "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CURRENTUSER /CLOSEAPPLICATIONS"
-    command = f'timeout /t 2 /nobreak >nul & start "" /wait "{setup}" {flags}'
+def run_installer(setup: str, relaunch: bool, setup_version: str | None = None) -> None:
+    """Start the silent installer as its own process; the caller exits right after.
+
+    No shell in between: a detached cmd.exe hung on `timeout` (it needs a console) in 0.3.1. Inno Setup
+    closes the old exe if it is still running (/CLOSEAPPLICATIONS) and, given /RELAUNCH, starts the new
+    version itself ([Run] in build/installer.iss). Never installs a version older than this one.
+    """
+    if setup_version and _version(setup_version) < _version(VERSION):
+        raise ValueError(f"refusing to install {setup_version} over {VERSION}")
+    arguments = [setup, "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CURRENTUSER", "/CLOSEAPPLICATIONS"]
     if relaunch:
-        command += f' & start "" "{exe}"'
-    detached = 0x00000008 | 0x00000200 | 0x08000000  # DETACHED_PROCESS | NEW_PROCESS_GROUP | NO_WINDOW
-    subprocess.Popen(["cmd.exe", "/c", command], creationflags=detached, close_fds=True,
-                     cwd=os.environ.get("TEMP", str(UPDATES)))
+        arguments.append("/RELAUNCH")
+    detached = 0x00000008 | 0x00000200  # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP: outlives this process
+    subprocess.Popen(arguments, creationflags=detached, close_fds=True, cwd=str(UPDATES))

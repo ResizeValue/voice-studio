@@ -70,7 +70,7 @@ class Api:
         self._pool.stop_all()
         # a downloaded update installs quietly when the window closes (no restart: the user left)
         if self._update["state"] == "ready" and self._settings.get("auto_update", True) and updater.can_self_update():
-            updater.run_installer(self._update["setup"], relaunch=False)
+            updater.run_installer(self._update["setup"], relaunch=False, setup_version=self._update["info"]["latest"])
 
     # ---- self-update --------------------------------------------------------------------------
     def update_status(self) -> dict:
@@ -112,7 +112,7 @@ class Api:
         if self._update["state"] != "ready":
             raise ValueError(self._t("update_not_ready"))
         self._pool.stop_all()
-        updater.run_installer(self._update["setup"], relaunch=True)
+        updater.run_installer(self._update["setup"], relaunch=True, setup_version=self._update["info"]["latest"])
         self._update["state"] = "installing"
         if self._window:
             self._window.destroy()

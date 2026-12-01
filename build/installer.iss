@@ -3,7 +3,7 @@
 ; Per-user install, no admin rights. Uninstalling keeps the user's voices, takes and packs
 ; (they live in the data folder, Documents\Voice Studio by default, never in the program folder).
 #ifndef Version
-  #define Version "0.3.1"
+  #define Version "0.3.2"
 #endif
 
 [Setup]
@@ -46,3 +46,11 @@ Name: "{autodesktop}\Voice Studio"; Filename: "{app}\VoiceStudio.exe"; Tasks: de
 
 [Run]
 Filename: "{app}\VoiceStudio.exe"; Description: "{cm:LaunchProgram,Voice Studio}"; Flags: nowait postinstall skipifsilent
+; the self-updater (studio/updater.py) passes /RELAUNCH: start the new version after a silent install
+Filename: "{app}\VoiceStudio.exe"; Flags: nowait; Check: ShouldRelaunch
+
+[Code]
+function ShouldRelaunch: Boolean;
+begin
+  Result := WizardSilent and (Pos('/RELAUNCH', UpperCase(GetCmdTail)) > 0);
+end;
