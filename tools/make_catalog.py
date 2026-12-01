@@ -13,7 +13,8 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-ORDER = ["runtime-torch-rocm", "runtime-torch-cpu", "qwen3-tts-1.7b-base", "qwen3-tts-1.7b-voicedesign", "whisper-small"]
+ORDER = ["runtime-torch-rocm", "runtime-torch-cpu", "qwen3-tts-1.7b-base", "qwen3-tts-1.7b-voicedesign", "whisper-small",
+         "kokoro-82m", "libs-kokoro", "chatterbox-en", "chatterbox-multilingual", "libs-chatterbox"]
 INFO = {
     "runtime-torch-rocm": {"recommended": "amd-rdna4", "optional": False,
                            "license": "PyTorch BSD-3 · ROCm (AMD) · Python PSF", "description": {
@@ -29,6 +30,21 @@ INFO = {
     "qwen3-tts-1.7b-voicedesign": {"recommended": "any", "optional": True, "description": {
         "en": "Creates new voices from a text description.",
         "uk": "Створює нові голоси з текстового опису."}},
+    "kokoro-82m": {"recommended": None, "optional": True, "description": {
+        "en": "Kokoro: very fast speech with 54 built-in voices in 9 languages (English, Spanish, French, Hindi, Italian, Portuguese, Japanese, Chinese). No cloning.",
+        "uk": "Kokoro: дуже швидка озвучка, 54 вбудовані голоси, 9 мов (англійська, іспанська, французька, гінді, італійська, португальська, японська, китайська). Без клонування."}},
+    "libs-kokoro": {"recommended": None, "optional": True, "description": {
+        "en": "Libraries Kokoro needs (text-to-phoneme for every language). Downloaded with Kokoro. Includes espeak-ng (GPL-3.0), see THIRD_PARTY.txt.",
+        "uk": "Бібліотеки для Kokoro (перетворення тексту на фонеми для всіх мов). Завантажуються разом із Kokoro. Містить espeak-ng (GPL-3.0), див. THIRD_PARTY.txt."}},
+    "chatterbox-en": {"recommended": None, "optional": True, "description": {
+        "en": "Chatterbox (English): clones a voice from a recording, with an emotion control. Output carries an inaudible Perth watermark (can be turned off).",
+        "uk": "Chatterbox (англійська): клонує голос із запису, з регулятором емоційності. Вихід має нечутний водяний знак Perth (можна вимкнути)."}},
+    "chatterbox-multilingual": {"recommended": None, "optional": True, "description": {
+        "en": "Chatterbox in 22 more languages, Russian included (no Ukrainian). Clones a voice from a recording.",
+        "uk": "Chatterbox ще 22 мовами, зокрема російською (української немає). Клонує голос із запису."}},
+    "libs-chatterbox": {"recommended": None, "optional": True, "description": {
+        "en": "Libraries Chatterbox needs. Downloaded with a Chatterbox model.",
+        "uk": "Бібліотеки для Chatterbox. Завантажуються разом із моделлю Chatterbox."}},
     "whisper-small": {"recommended": "any", "optional": True, "description": {
         "en": "Checks that each take says the right words and transcribes recordings for cloning.",
         "uk": "Перевіряє, що кожен дубль каже правильні слова, і розпізнає записи для клонування."}},
@@ -61,6 +77,8 @@ def main() -> None:
             "urls": [f"{base.rstrip('/')}/{item['file']}" for base in args.base_url],
             "license": manifest.get("license"), **INFO.get(pack_id, {"recommended": None, "optional": True,
                                                                     "description": {}})}
+        if manifest.get("requires_libs"):
+            entry["requires"] = [manifest["requires_libs"]]  # the app downloads these along with the model
         parts = parts_table.get(item["file"])
         if parts:
             if sum(p["size_bytes"] for p in parts) != item["size_bytes"]:

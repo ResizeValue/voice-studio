@@ -17,9 +17,15 @@ Everything runs offline on your own PC, on the CPU or on an AMD Radeon GPU.
 - **Word check**: Whisper hears each take and scores it against the text, so a garbled take stands out.
 - Interface in English and Ukrainian.
 
-Engine: [Qwen3-TTS 1.7B](https://huggingface.co/Qwen) (Base for cloning, VoiceDesign for new voices).
-It speaks 10 languages: English, Chinese, German, French, Spanish, Italian, Portuguese, Russian,
-Japanese and Korean.
+Engines (each is optional; install the ones you want):
+
+| Engine | Voices | Languages | Speed on an RX 9070 XT | Notes |
+|---|---|---|---|---|
+| [Qwen3-TTS 1.7B](https://huggingface.co/Qwen) | your library (cloning) + voices from a description | 10: en, zh, de, fr, es, it, pt, ru, ja, ko | 8 lines in ~4 s (batched) | the only one that designs voices |
+| [Kokoro 82M](https://huggingface.co/hexgrad/Kokoro-82M) | 54 built-in voices | 9: en-us, en-gb, es, fr, hi, it, pt-br, ja, zh | ~0.1× real time | tiny and fast, no cloning |
+| [Chatterbox](https://github.com/resemble-ai/chatterbox) | your library (cloning) | en + 22 (multilingual model), Russian included | ~1.2× real time | emotion control; Perth watermark on by default (switchable) |
+
+No engine speaks Ukrainian yet.
 
 ## Install
 
@@ -47,6 +53,11 @@ You need **one runtime** and **the models** you want.
 | `qwen3-tts-1.7b-base` | model | 4.5 GB | Speaking with saved voices and cloning recordings. **Needed to speak.** |
 | `qwen3-tts-1.7b-voicedesign` | model | 4.5 GB | Creating voices from a text description. |
 | `whisper-small` | model | 0.48 GB | Optional: word check of takes and transcription of recordings. |
+| `kokoro-82m` + `libs-kokoro` | model + libraries | 0.36 + ~1 GB | Optional: Kokoro, 54 built-in voices. The libraries come along automatically. |
+| `chatterbox-en` / `chatterbox-multilingual` + `libs-chatterbox` | models + libraries | 3.2 / 3.2 + 0.14 GB | Optional: Chatterbox cloning in English / 22 more languages. |
+
+A **libraries** pack (`libs-*`) holds the extra Python packages one engine needs. It sits in front of the runtime's
+own and reuses its PyTorch, so a new engine costs megabytes, not another runtime.
 
 The packs are the [packs-2026.12.1 release](../../releases/tag/packs-2026.12.1) of this repository.
 The app reads the list from [`catalog.json`](catalog.json) (URLs, sizes, SHA-256); the copy shipped with the
@@ -117,5 +128,10 @@ languages in a hidden Edge, with the real library as mock data (layout work with
 
 ## Licences
 
-Voice Studio is made by **Blacksmith Forge** and released under MIT. Every pack carries its own licence: Qwen3-TTS is Apache-2.0, Whisper is MIT,
-PyTorch is BSD-3-Clause, and ROCm is AMD's.
+Voice Studio is made by **Blacksmith Forge** and released under MIT. Every pack carries its own licence:
+
+- Qwen3-TTS and Kokoro-82M are Apache-2.0. Some of Kokoro's voices need attribution; it is in the pack's `NOTICE.txt`.
+- Chatterbox, Perth and Whisper are MIT.
+- PyTorch is BSD-3-Clause, and ROCm is AMD's.
+- `libs-kokoro` contains **GPL-3.0** components: espeak-ng and phonemizer-fork. They run only inside the separate Kokoro
+  worker process, never linked into the MIT app. Their licences and source links are in the pack's `THIRD_PARTY.txt`.

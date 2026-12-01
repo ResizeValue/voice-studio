@@ -6,12 +6,6 @@ let api = null;
 window.addEventListener("error", (e) => api && api.log_client(`${e.message} @ ${e.filename}:${e.lineno}`));
 window.addEventListener("unhandledrejection", (e) => api && api.log_client(`unhandled: ${(e.reason && (e.reason.stack || e.reason.message)) || e.reason}`));
 const S = { voices: [], state: null, watched: new Set(), tab: "speak" };
-const PARAMS = [
-  ["temperature", "Temperature", 0.8, 0.05],
-  ["top_p", "Top-p", 0.98, 0.01],
-  ["top_k", "Top-k", 50, 1],
-  ["max_new_tokens", "Max tokens", 400, 10],
-];
 
 // ---------------------------------------------------------------- helpers
 function esc(s) { return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
@@ -47,9 +41,59 @@ function fillSelect(sel, items, value) {
   sel.innerHTML = items.map(([v, label]) => `<option value="${esc(v)}">${esc(label)}</option>`).join("");
   if (value !== undefined && items.some(([v]) => v === value)) sel.value = value;
 }
-function readParams() {
+// ---- engines describe themselves (studio/packs.py): languages, params, built-in voices
+function engineOf(id) { return (S.state.engines || []).find((e) => e.id === id); }
+function builtinOnly(e) { return !!(e && e.can_speak && !e.can_clone); }
+function paramLabel(p) { return (p.label && (p.label[LANG] || p.label.en)) || p.key; }
+function voiceItemsFor(e) {
+  if (builtinOnly(e)) {
+    return (e.voices || []).map((v) => ["builtin:" + v.id, [v.name || v.id, v.language, v.gender].filter(Boolean).join(" · ")]);
+  }
+  return S.voices.map((v) => [v.id, (v.favorite ? "★ " : "") + v.name]);
+}
+const GRADE = (g) => (g ? "ABCDF".indexOf(g[0]) * 3 + (g.includes("+") ? 0 : g.includes("-") ? 2 : 1) : 99);
+function fillBuiltinVoices(sel, e) {  // grouped by language, best graded first; keeps the choice if it still exists
+  const keep = sel.value;
+  const names = Object.fromEntries((e.languages || []).map((l) => [l.code, l.name]));
+  const groups = {};
+  for (const v of e.voices || []) (groups[v.language] ||= []).push(v);
+  sel.innerHTML = Object.keys(groups).map((lang) => `<optgroup label="${esc(names[lang] || lang)}">${groups[lang]
+    .sort((a, b) => GRADE(a.grade) - GRADE(b.grade) || a.name.localeCompare(b.name))
+    .map((v) => `<option value="builtin:${esc(v.id)}">${esc(v.name)} · ${esc(v.gender || "")}${v.grade ? " · " + esc(v.grade) : ""}</option>`).join("")}</optgroup>`).join("");
+  if ([...sel.options].some((o) => o.value === keep)) sel.value = keep;
+}
+function langItemsFor(e) {
+  return e && e.languages && e.languages.length ? e.languages.map((l) => [l.code, l.name]) : S.state.languages.map((l) => [l, l]);
+}
+function renderParams(e) {
+  $("speakParams").innerHTML = ((e && e.params) || []).map((p) => p.type === "bool"
+    ? `<label class="inline"><input type="checkbox" data-key="${esc(p.key)}" ${p.default ? "checked" : ""}> ${esc(paramLabel(p))}</label>`
+    : `<label>${esc(paramLabel(p))}<input type="number" data-key="${esc(p.key)}" value="${p.default}" step="${p.step || 0.01}"${p.min !== undefined ? ` min="${p.min}"` : ""}${p.max !== undefined ? ` max="${p.max}"` : ""}></label>`).join("");
+}
+function syncEngine(prefix) {  // the engine picker of a tab drives its voices, languages and (Speak) knobs
+  const e = engineOf($(prefix + "Runtime").value);
+  const voice = $(prefix + "Voice");
+  if (voice && builtinOnly(e)) fillBuiltinVoices(voice, e);
+  else if (voice) fillSelect(voice, voiceItemsFor(e), voice.value || undefined);
+  fillSelect($(prefix + "Lang"), langItemsFor(e), $(prefix + "Lang").value || undefined);
+  if (prefix === "speak") {
+    renderParams(e);
+    // Qwen's sampling knobs are for experts; Kokoro's speed and Chatterbox's emotion are the point
+    $("speakParams").closest("details").open = !!e && e.engine !== "qwen";
+    $("speakPlayRef").hidden = builtinOnly(e);
+    showVoiceMeta();
+  }
+}
+function readParams(engineId) {
   const out = {};
-  for (const [key] of PARAMS) { const v = parseFloat($("p_" + key).value); if (!isNaN(v)) out[key] = v; }
+  if (!engineId || engineId === $("speakRuntime").value) {
+    document.querySelectorAll("#speakParams [data-key]").forEach((i) => {
+      if (i.type === "checkbox") out[i.dataset.key] = i.checked;
+      else { const v = parseFloat(i.value); if (!isNaN(v)) out[i.dataset.key] = v; }
+    });
+    return out;
+  }
+  for (const p of (engineOf(engineId) || {}).params || []) out[p.key] = p.default;  // another engine: its defaults
   return out;
 }
 function renderPresets(prefix) {
@@ -80,15 +124,21 @@ function showTab(name) { document.querySelector(`.nav[data-tab="${name}"]`).clic
 // ---------------------------------------------------------------- voices
 async function loadVoices() {
   S.voices = await call("voices");
-  const items = S.voices.map((v) => [v.id, (v.favorite ? "★ " : "") + v.name]);
-  for (const id of ["speakVoice", "batchVoice"]) fillSelect($(id), items, $(id).value || undefined);
-  showVoiceMeta();
+  if (S.state) { syncEngine("speak"); syncEngine("batch"); }
 }
 function currentVoice() { return S.voices.find((v) => v.id === $("speakVoice").value); }
 function showVoiceMeta(setLanguage = true) {
+  const key = $("speakVoice").value || "";
+  if (key.startsWith("builtin:")) {
+    const e = engineOf($("speakRuntime").value);
+    const b = ((e && e.voices) || []).find((x) => "builtin:" + x.id === key);
+    $("speakVoiceMeta").innerHTML = b ? [b.language, b.gender, b.grade && "grade " + b.grade].filter(Boolean).map((x) => `<span class="tag">${esc(x)}</span>`).join("") : "";
+    if (b && setLanguage && [...$("speakLang").options].some((o) => o.value === b.language)) $("speakLang").value = b.language;
+    return;
+  }
   const v = currentVoice();
   $("speakVoiceMeta").innerHTML = v ? `${(v.tags || []).map((x) => `<span class="tag">${esc(x)}</span>`).join("")} ${esc(v.description || v.notes || "")}` : esc(t("speak.emptyLibrary"));
-  if (v && v.language && setLanguage) $("speakLang").value = v.language;
+  if (v && v.language && setLanguage && [...$("speakLang").options].some((o) => o.value === v.language)) $("speakLang").value = v.language;
 }
 function renderVoices() {
   const q = $("voiceFilter").value.trim().toLowerCase();
@@ -139,6 +189,9 @@ function editVoice(v) {
 }
 $("voiceFilter").addEventListener("input", renderVoices);
 $("speakVoice").addEventListener("change", () => { showVoiceMeta(); refreshTakes(); });
+$("speakRuntime").addEventListener("change", () => { syncEngine("speak"); refreshTakes(); });
+$("batchRuntime").addEventListener("change", () => syncEngine("batch"));
+$("designRuntime").addEventListener("change", () => syncEngine("design"));
 $("speakPlayRef").onclick = () => { const v = currentVoice(); if (v) play(v.reference_path); };
 
 // ---------------------------------------------------------------- takes
@@ -219,7 +272,7 @@ async function refreshDrafts() {
 }
 $("designGo").onclick = async () => {
   const job = await call("design", $("designInstruct").value, $("designText").value, $("designLang").value,
-    parseInt($("designCount").value) || 1, seedValue("designSeed"), $("designRuntime").value, readParams());
+    parseInt($("designCount").value) || 1, seedValue("designSeed"), $("designRuntime").value, readParams($("designRuntime").value));
   watch(job, refreshDrafts);
 };
 
@@ -262,7 +315,7 @@ $("batchGo").onclick = async () => {
   const rows = await previewBatch();
   if (!rows.length) return toast(t("batch.noRows"), true);
   const job = await call("batch_run", $("batchName").value.trim(), rows, $("batchVoice").value, $("batchLang").value,
-    parseInt($("batchTakes").value) || 1, seedValue("batchSeed"), $("batchRuntime").value, readParams(), readPresets("batch"), $("batch_asr").checked);
+    parseInt($("batchTakes").value) || 1, seedValue("batchSeed"), $("batchRuntime").value, readParams($("batchRuntime").value), readPresets("batch"), $("batch_asr").checked);
   watch(job, refreshBatches);
 };
 async function refreshBatches() {
@@ -301,7 +354,7 @@ function renderModels() {
     const extra = p.kind === "runtime" ? `${esc(p.device || "")} · ${esc(p.requires || "")}`
       : `${esc(p.license || "")} · ${esc((p.runtimes || []).join(", "))}`;
     const node = el(`<div class="take pack"><div class="top">
-        <span class="kind">${esc(t(p.kind === "runtime" ? "models.runtime" : "models.model"))}</span>
+        <span class="kind">${esc(t("models." + (p.kind === "runtime" || p.kind === "libs" ? p.kind : "model")))}</span>
         <b class="grow">${esc(p.name || p.id)}</b>
         <span class="${p.ok ? "muted" : "bad"}">${p.ok ? esc(t("models.ok")) : esc(p.problem || "")}</span>
         <span class="muted">${esc(t("models.size", { n: gb(p.size_bytes) }))}</span>
@@ -317,7 +370,7 @@ function renderModels() {
   const box = $("engineList");
   box.innerHTML = S.state.engines.length ? "" : `<div class="muted">${esc(t("models.noEngines"))}</div>`;
   for (const r of S.state.engines) {
-    const caps = [r.can_clone && t("models.canClone"), r.can_design && t("models.canDesign"), t("models.batch", { n: r.batch_size })].filter(Boolean).join(" · ");
+    const caps = [r.can_clone && t("models.canClone"), r.can_design && t("models.canDesign"), r.can_speak && t("models.canSpeak", { n: (r.voices || []).length }), t("models.batch", { n: r.batch_size })].filter(Boolean).join(" · ");
     const node = el(`<div class="engine"><div class="row"><b class="grow">${esc(r.label)}</b>
       <span class="muted">${esc(caps)}</span>
       <button class="small" data-check>${t("models.check")}</button>
@@ -332,7 +385,11 @@ function renderModels() {
   $("appVersion").textContent = S.state.version;
 }
 function fillRuntimes() {
-  document.querySelectorAll(".runtimeSelect").forEach((s) => fillSelect(s, S.state.engines.map((r) => [r.id, r.label]), s.value || S.state.default_engine));
+  document.querySelectorAll(".runtimeSelect").forEach((s) => {
+    const list = s.id === "designRuntime" ? S.state.engines.filter((r) => r.can_design) : S.state.engines;
+    fillSelect(s, list.map((r) => [r.id, r.label]), s.value || S.state.default_engine);
+  });
+  for (const prefix of ["speak", "batch", "design"]) syncEngine(prefix);
   $("noEngine").hidden = S.state.engines.length > 0;
   for (const p of ["speak", "batch"]) { const c = $(p + "_asr"); if (c) { c.disabled = !S.state.asr; if (!S.state.asr) c.checked = false; } }
 }
@@ -389,7 +446,7 @@ function renderStore() {
     const badge = x.state === "installed" ? `<span class="muted">✓ ${esc(t("store.installed"))}</span>`
       : `<button class="small ${x.recommended ? "primary" : ""}" data-get>${esc(t(x.state === "update" ? "store.update" : "store.download"))}</button>`;
     const node = el(`<div class="take pack"><div class="top">
-        <span class="kind">${esc(t(x.kind === "runtime" ? "models.runtime" : "models.model"))}</span>
+        <span class="kind">${esc(t("models." + (x.kind === "runtime" || x.kind === "libs" ? x.kind : "model")))}</span>
         <b class="grow">${esc(x.name)}</b>
         ${x.recommended ? `<span class="score good">${esc(t("store.recommended"))}</span>` : x.optional ? `<span class="muted">${esc(t("store.optional"))}</span>` : ""}
         ${badge}</div>
@@ -478,9 +535,7 @@ window.addEventListener("pywebviewready", async () => {
   api = window.pywebview.api;
   S.state = await call("state");
   $("libraryPath").onclick = () => call("open_folder", S.state.data_root + "/library");
-  const langs = S.state.languages.map((l) => [l, l]);
-  for (const id of ["speakLang", "designLang", "cloneLang", "batchLang"]) fillSelect($(id), langs, "English");
-  $("speakParams").innerHTML = PARAMS.map(([k, label, v, step]) => `<label>${label}<input type="number" id="p_${k}" value="${v}" step="${step}"></label>`).join("");
+  fillSelect($("cloneLang"), S.state.languages.map((l) => [l, l]), "English");  // cloning is Qwen's: its names
   await loadVoices();
   renderLanguage();
   applyState();

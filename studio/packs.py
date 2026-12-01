@@ -1,13 +1,20 @@
 """Packs: the downloadable parts of Voice Studio, discovered from <data_root>/packs/<id>/pack.json.
 
-Two kinds, so one copy of a model works with every runtime that can run it:
+Three kinds, so one copy of a model works with every runtime that can run it:
 
   runtime   a relocatable Python with PyTorch and the engine libraries (tools/build_runtime.py)
             {"kind": "runtime", "id", "name", "family": "torch-cpu" | "torch-rocm", "device", "batch_size",
              "python": "python/python.exe", "provides": [...]}
-  model     weights + licence (tools/build_model_pack.py)
-            {"kind": "model", "id", "name", "engine": "qwen" | "whisper", "role": "clone" | "design" | "asr",
-             "runtimes": [families], "weights": "weights", "license", "languages"}
+  libs      extra Python packages for one engine, put in front of a runtime's own (sys.path[0]); they
+            reuse its torch, so an engine with other pins costs megabytes, not a second runtime
+            {"kind": "libs", "id", "engine", "site": "site", "runtimes": [families]}
+  model     weights + licence (tools/build_model_pack.py, tools/build_kokoro_packs.py, ...)
+            {"kind": "model", "id", "name", "engine": "qwen" | "kokoro" | "chatterbox" | "whisper",
+             "role": "clone" | "design" | "speak" | "asr", "runtimes": [families], "weights": "weights",
+             "requires_libs": <libs id>, "license", "languages", "params", "voices"}
+
+Roles: "clone" speaks with a library voice (a reference recording), "design" makes a voice from a
+description, "speak" uses the model's own built-in voices (the pack lists them), "asr" is Whisper.
 
 An ENGINE is what the UI offers: an engine family with its model(s) on one installed runtime,
 e.g. "Qwen3-TTS 1.7B on the AMD GPU". Engines are rebuilt on every scan.
@@ -22,6 +29,15 @@ from pathlib import Path
 from .settings import RESOURCES
 
 FAMILY_ORDER = {"torch-rocm": 0, "torch-cuda": 0, "torch-cpu": 1}
+# Qwen's sampling knobs, in the same shape a model pack declares its own "params"
+QWEN_PARAMS = [
+    {"key": "temperature", "label": {"en": "Temperature", "uk": "Температура"}, "default": 0.8, "min": 0.1, "max": 1.5, "step": 0.05},
+    {"key": "top_p", "label": {"en": "Top-p"}, "default": 0.98, "min": 0.1, "max": 1.0, "step": 0.01},
+    {"key": "top_k", "label": {"en": "Top-k"}, "default": 50, "min": 1, "max": 200, "step": 1},
+    {"key": "max_new_tokens", "label": {"en": "Max tokens", "uk": "Макс. токенів"}, "default": 400, "min": 50, "max": 2000, "step": 10},
+]
+# engines whose worker is generic: workers/<engine>_worker.py --site <libs> --device <d> --weights <model>...
+GENERIC_ENGINES = {"kokoro": "Kokoro 82M", "chatterbox": "Chatterbox"}
 SHORT = {"torch-rocm": "AMD GPU", "torch-cuda": "NVIDIA GPU", "torch-cpu": "CPU"}
 
 
@@ -46,6 +62,11 @@ def scan(packs_dir: Path) -> list:
             pack["python_path"] = str(python)
             pack["ok"] = python.exists()
             pack["problem"] = None if pack["ok"] else f"missing {python.name}"
+        elif pack.get("kind") == "libs":
+            site = folder / pack.get("site", "site")
+            pack["site_path"] = str(site)
+            pack["ok"] = site.is_dir() and any(site.iterdir())
+            pack["problem"] = None if pack["ok"] else "site folder missing or empty"
         elif pack.get("kind") == "model":
             weights = folder / pack.get("weights", "weights")
             pack["weights_path"] = str(weights)
@@ -81,8 +102,39 @@ def engines(packs: list, cache_dir: Path) -> dict:
                 "engine": "qwen", "runtime": runtime["id"], "python": runtime["python_path"],
                 "worker": str(RESOURCES / "workers" / "qwen_worker.py"), "args": args,
                 "batch_size": runtime.get("batch_size", 4), "can_clone": base in usable,
-                "can_design": design in usable, "license": (base or design).get("license"),
-                "languages": (base or design).get("languages")}
+                "can_design": design in usable, "can_speak": False, "license": (base or design).get("license"),
+                "languages": [{"code": n, "name": n} for n in (base or design).get("languages", [])],
+                "params": QWEN_PARAMS, "voices": []}
+    libs = {p.get("engine"): p for p in packs if p.get("kind") == "libs" and p["ok"]}
+    for name, title in GENERIC_ENGINES.items():
+        own = [m for m in models if m.get("engine") == name]
+        extra = libs.get(name)
+        if not own or not extra:
+            continue
+        for runtime in runtimes:
+            family = runtime.get("family")
+            usable = [m for m in own if family in m.get("runtimes", [])]
+            if not usable or family not in extra.get("runtimes", [family]):
+                continue
+            args = ["--site", extra["site_path"], "--device", runtime.get("device", "cpu")]
+            for model in usable:
+                args += ["--weights", model["weights_path"]]
+            languages, seen = [], set()
+            for model in usable:
+                for lang in model.get("languages", []):
+                    item = lang if isinstance(lang, dict) else {"code": lang, "name": lang}
+                    if item["code"] not in seen:
+                        seen.add(item["code"])
+                        languages.append(item)
+            found[f"{name}@{runtime['id']}"] = {
+                "label": f"{title} · {SHORT.get(family, runtime.get('name'))}", "engine": name,
+                "runtime": runtime["id"], "python": runtime["python_path"],
+                "worker": str(RESOURCES / "workers" / f"{name}_worker.py"), "args": args,
+                "batch_size": runtime.get("batch_size", 4),
+                "can_clone": any(m.get("role") == "clone" for m in usable), "can_design": False,
+                "can_speak": any(m.get("role") == "speak" for m in usable),
+                "license": usable[0].get("license"), "languages": languages,
+                "params": usable[0].get("params", []), "voices": [v for m in usable for v in m.get("voices", [])]}
     whisper = next((m for m in models if m.get("engine") == "whisper"), None)
     if whisper:
         # faster-whisper runs on the CPU in every runtime; prefer the small CPU one to keep VRAM free
@@ -105,6 +157,11 @@ def missing(packs: list, found: dict) -> list:
         hints.append("no_qwen_base")
     if ("model", "qwen", "design") not in kinds:
         hints.append("no_qwen_design")
+    for engine in GENERIC_ENGINES:  # a model without its libraries (or the other way round) does nothing
+        has_model = any(k[0] == "model" and k[1] == engine for k in kinds)
+        has_libs = any(p.get("kind") == "libs" and p.get("engine") == engine and p.get("ok") for p in packs)
+        if has_model != has_libs:
+            hints.append(f"half_{engine}")
     if ("model", "whisper", "asr") not in kinds:
         hints.append("no_whisper")
     if any(p.get("kind") == "model" for p in packs) and not found:

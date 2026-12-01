@@ -140,7 +140,9 @@ class Api:
     # ---- general ------------------------------------------------------------------------------
     def state(self) -> dict:
         engines = [{"id": key, **{k: v for k, v in spec.items() if k in ("label", "engine", "license", "runtime",
-                                                                         "can_design", "can_clone", "batch_size")}}
+                                                                         "can_design", "can_clone", "can_speak",
+                                                                         "batch_size", "languages", "params",
+                                                                         "voices")}}
                    for key, spec in self._engines.items() if key != "asr"]
         return {"version": VERSION, "engines": engines, "default_engine": self._default_engine(),
                 "asr": "asr" in self._engines, "packs": self._packs,
@@ -203,7 +205,16 @@ class Api:
                 "free_bytes": download.free_bytes(self._paths["packs"]), "packs_dir": str(self._paths["packs"])}
 
     def packs_download(self, ids: list) -> dict:
-        entries = [e for e in self._catalog.get("packs", []) if e["id"] in ids]
+        by_id = {e["id"]: e for e in self._catalog.get("packs", [])}
+        installed = {p["id"] for p in self._packs if p.get("ok")}
+        wanted, queue = [], list(ids)
+        while queue:  # a model pulls in the libraries it needs (requires), unless they are installed
+            pack_id = queue.pop(0)
+            if pack_id in wanted or pack_id not in by_id:
+                continue
+            wanted.append(pack_id)
+            queue += [r for r in by_id[pack_id].get("requires", []) if r not in installed]
+        entries = [by_id[i] for i in wanted]
         if not entries:
             raise ValueError(self._t("nothing_to_download"))
 
@@ -349,10 +360,20 @@ class Api:
         """
         worker = self._pool.get(runtime)
         self._pool.release_others(runtime)
+        builtin = {v["id"]: v for v in (self._engines.get(runtime) or {}).get("voices", [])}
         voices = {}
         work = []
         for line in lines:
-            voice = voices.setdefault(line["voice"], self._library.voice(line["voice"]))
+            # "builtin:<id>" is one of the model's own voices (Kokoro); anything else is a library voice
+            key = line["voice"]
+            if key.startswith("builtin:"):
+                preset = builtin.get(key.split(":", 1)[1])
+                if preset is None:
+                    raise ValueError(self._t("unknown_voice", voice=key.split(":", 1)[1]))
+                voice = voices.setdefault(key, {"id": key, "name": preset.get("name", preset["id"]),
+                                                "builtin": preset["id"], "language": preset.get("language")})
+            else:
+                voice = voices.setdefault(key, self._library.voice(key))
             language = line.get("language") or voice.get("language") or "English"
             work += [(line, voice, language) for _ in range(takes)]
         made, size, chunk_index = [], self._batch_size(runtime), 0
@@ -366,13 +387,20 @@ class Api:
             ids = [new_id("t") for _ in chunk]
             label = self._t("p_chunk", a=start + 1, b=start + len(chunk), n=len(work))
             job.report(label)
-            results = worker.call("clone", {
-                "seed": chunk_seed, "params": params,
-                "items": [{"text": line["text"], "language": language,
-                           "out": str(self._library.take_folder(take_id) / "take.wav"),
-                           "ref_audio": voice["reference_path"], "ref_text": voice.get("reference_text", "")}
-                          for take_id, (line, voice, language) in zip(ids, chunk)]},
-                on_progress=lambda p: job.report(f"{label}: {p}"))["takes"]
+            if all(voice.get("builtin") for _, voice, _ in chunk):
+                command = "speak"
+                items = [{"text": line["text"], "language": language, "voice": voice["builtin"],
+                          "speed": params.get("speed", 1.0),
+                          "out": str(self._library.take_folder(take_id) / "take.wav")}
+                         for take_id, (line, voice, language) in zip(ids, chunk)]
+            else:
+                command = "clone"
+                items = [{"text": line["text"], "language": language,
+                          "out": str(self._library.take_folder(take_id) / "take.wav"),
+                          "ref_audio": voice["reference_path"], "ref_text": voice.get("reference_text", "")}
+                         for take_id, (line, voice, language) in zip(ids, chunk)]
+            results = worker.call(command, {"seed": chunk_seed, "params": params, "items": items},
+                                  on_progress=lambda p: job.report(f"{label}: {p}"))["takes"]
             for take_id, (line, voice, language), result in zip(ids, chunk, results):
                 folder = self._library.take_folder(take_id)
                 take = {"id": take_id, "voice_id": voice["id"], "voice_name": voice.get("name"),
@@ -463,6 +491,9 @@ class Api:
                   params: dict, presets: list, check_words: bool) -> dict:
         voices = self._library.voices()
         by_key = {v["id"].lower(): v["id"] for v in voices} | {v.get("name", "").lower(): v["id"] for v in voices}
+        for preset in (self._engines.get(runtime) or {}).get("voices", []):  # a built-in voice by id or name
+            by_key.setdefault(preset["id"].lower(), f"builtin:{preset['id']}")
+            by_key.setdefault(str(preset.get("name", "")).lower(), f"builtin:{preset['id']}")
         name = name.strip() or time.strftime("batch-%Y%m%d-%H%M")
         lines = []
         for row in rows:

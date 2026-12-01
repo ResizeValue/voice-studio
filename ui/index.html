@@ -30,6 +30,9 @@
       <div class="grid2">
         <div class="panel">
           <div class="row">
+            <label class="grow"><span data-i18n="f.engine"></span><select id="speakRuntime" class="runtimeSelect"></select></label>
+          </div>
+          <div class="row">
             <label class="grow"><span data-i18n="f.voice"></span><select id="speakVoice"></select></label>
             <button class="ghost" id="speakPlayRef" data-i18n="speak.playRef" data-i18n-title="speak.playRefTitle"></button>
           </div>
@@ -42,7 +45,6 @@
             <label><span data-i18n="f.language"></span><select id="speakLang"></select></label>
             <label><span data-i18n="f.takes"></span><input id="speakTakes" type="number" min="1" max="10" value="3"></label>
             <label><span data-i18n="f.seed"></span><input id="speakSeed" data-i18n-ph="ph.random"></label>
-            <label class="grow"><span data-i18n="f.engine"></span><select id="speakRuntime" class="runtimeSelect"></select></label>
           </div>
           <div class="row presets" id="speakPresets"></div>
           <details>

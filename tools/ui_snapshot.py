@@ -25,6 +25,7 @@ MOCK_JS = r"""
   const params = new URLSearchParams(location.search);
   const data = window.__MOCK__;
   if (params.get("lang")) data.state.ui_language = params.get("lang");
+  if (params.get("engine")) data.state.default_engine = params.get("engine");
   const answers = {
     state: () => data.state, voices: () => data.voices, takes: () => data.takes, drafts: () => data.drafts,
     batches: () => data.batches, catalog: () => data.catalog, update_status: () => data.update,
@@ -57,6 +58,7 @@ def main() -> None:
     parser.add_argument("--tabs", nargs="+", default=TABS)
     parser.add_argument("--width", type=int, default=1380)
     parser.add_argument("--height", type=int, default=900)
+    parser.add_argument("--engine", help="engine id to preselect, e.g. kokoro@runtime-torch-rocm")
     args = parser.parse_args()
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -73,8 +75,9 @@ def main() -> None:
                                      '<script src="i18n.js"></script>'), encoding="utf-8")
         for lang in args.lang:
             for tab in args.tabs:
-                target = out / f"{tab}-{lang}.png"
-                url = page.as_uri() + f"?tab={tab}&lang={lang}"
+                suffix = f"-{args.engine.split('@')[0]}" if args.engine else ""
+                target = out / f"{tab}-{lang}{suffix}.png"
+                url = page.as_uri() + f"?tab={tab}&lang={lang}" + (f"&engine={args.engine}" if args.engine else "")
                 subprocess.run([str(EDGE), "--headless=new", "--disable-gpu", "--hide-scrollbars",
                                 f"--user-data-dir={work / 'profile'}", f"--window-size={args.width},{args.height}",
                                 "--virtual-time-budget=5000", f"--screenshot={target}", url],

@@ -161,6 +161,157 @@
           ]
         }
       ]
+    },
+    {
+      "id": "kokoro-82m",
+      "name": "Kokoro 82M (fast, built-in voices)",
+      "kind": "model",
+      "version": "2026.12.2",
+      "file": "kokoro-82m-2026.12.2.zip",
+      "size_bytes": 331925293,
+      "unpacked_bytes": 355505178,
+      "sha256": "a4fc7d85d2a257c2d77a6a75b4e4d1ab9ae087cd81b632890c42d7af8860b094",
+      "urls": [],
+      "license": "Apache-2.0",
+      "recommended": null,
+      "optional": true,
+      "description": {
+        "en": "Kokoro: very fast speech with 54 built-in voices in 9 languages (English, Spanish, French, Hindi, Italian, Portuguese, Japanese, Chinese). No cloning.",
+        "uk": "Kokoro: дуже швидка озвучка, 54 вбудовані голоси, 9 мов (англійська, іспанська, французька, гінді, італійська, португальська, японська, китайська). Без клонування."
+      },
+      "requires": [
+        "libs-kokoro"
+      ],
+      "parts": [
+        {
+          "size_bytes": 331925293,
+          "urls": [
+            "https://github.com/ResizeValue/voice-studio/releases/download/packs-2026.12.1/kokoro-82m-2026.12.2.zip"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "libs-kokoro",
+      "name": "Kokoro libraries",
+      "kind": "libs",
+      "version": "2026.12.2",
+      "file": "libs-kokoro-2026.12.2.zip",
+      "size_bytes": 295053522,
+      "unpacked_bytes": 981227058,
+      "sha256": "7daebee8a60c09705b88ca1b0d3a90d54bdedf141a3b270bf98c408c50f04cdc",
+      "urls": [],
+      "license": "kokoro, misaki: Apache-2.0; spaCy, thinc, en_core_web_sm: MIT; phonemizer-fork: GPL-3.0-or-later; espeak-ng (in espeakng-loader): GPL-3.0-or-later; num2words: LGPL-2.1; jieba, pypinyin, cn2an: MIT; fugashi, pyopenjtalk-plus, jaconv: MIT; unidic-lite: MIT (UniDic: BSD/GPL/LGPL); SudachiPy, SudachiDict, mojimoji: Apache-2.0; the rest MIT / BSD / Apache-2.0 / PSF, each in site/*.dist-info",
+      "recommended": null,
+      "optional": true,
+      "description": {
+        "en": "Libraries Kokoro needs (text-to-phoneme for every language). Downloaded with Kokoro. Includes espeak-ng (GPL-3.0), see THIRD_PARTY.txt.",
+        "uk": "Бібліотеки для Kokoro (перетворення тексту на фонеми для всіх мов). Завантажуються разом із Kokoro. Містить espeak-ng (GPL-3.0), див. THIRD_PARTY.txt."
+      },
+      "parts": [
+        {
+          "size_bytes": 295053522,
+          "urls": [
+            "https://github.com/ResizeValue/voice-studio/releases/download/packs-2026.12.1/libs-kokoro-2026.12.2.zip"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "chatterbox-en",
+      "name": "Chatterbox (voice cloning, emotion)",
+      "kind": "model",
+      "version": "2026.12.2",
+      "file": "chatterbox-en-2026.12.2.zip",
+      "size_bytes": 3191949059,
+      "unpacked_bytes": 3191968304,
+      "sha256": "a1038c962029e8698734b4e8aee06b5db0b5b55d21ebb6d768e26644e5a09899",
+      "urls": [],
+      "license": "MIT",
+      "recommended": null,
+      "optional": true,
+      "description": {
+        "en": "Chatterbox (English): clones a voice from a recording, with an emotion control. Output carries an inaudible Perth watermark (can be turned off).",
+        "uk": "Chatterbox (англійська): клонує голос із запису, з регулятором емоційності. Вихід має нечутний водяний знак Perth (можна вимкнути)."
+      },
+      "requires": [
+        "libs-chatterbox"
+      ],
+      "parts": [
+        {
+          "size_bytes": 1900000000,
+          "urls": [
+            "https://github.com/ResizeValue/voice-studio/releases/download/packs-2026.12.1/chatterbox-en-2026.12.2.zip.001"
+          ]
+        },
+        {
+          "size_bytes": 1291949059,
+          "urls": [
+            "https://github.com/ResizeValue/voice-studio/releases/download/packs-2026.12.1/chatterbox-en-2026.12.2.zip.002"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "chatterbox-multilingual",
+      "name": "Chatterbox Multilingual V3 (voice cloning, 22 languages)",
+      "kind": "model",
+      "version": "2026.12.2",
+      "file": "chatterbox-multilingual-2026.12.2.zip",
+      "size_bytes": 3207641248,
+      "unpacked_bytes": 3208953236,
+      "sha256": "1e6a4698a6235bc48da005cf8ee97900871b6889587c647dce648eef914233fc",
+      "urls": [],
+      "license": "MIT",
+      "recommended": null,
+      "optional": true,
+      "description": {
+        "en": "Chatterbox in 22 more languages, Russian included (no Ukrainian). Clones a voice from a recording.",
+        "uk": "Chatterbox ще 22 мовами, зокрема російською (української немає). Клонує голос із запису."
+      },
+      "requires": [
+        "libs-chatterbox"
+      ],
+      "parts": [
+        {
+          "size_bytes": 1900000000,
+          "urls": [
+            "https://github.com/ResizeValue/voice-studio/releases/download/packs-2026.12.1/chatterbox-multilingual-2026.12.2.zip.001"
+          ]
+        },
+        {
+          "size_bytes": 1307641248,
+          "urls": [
+            "https://github.com/ResizeValue/voice-studio/releases/download/packs-2026.12.1/chatterbox-multilingual-2026.12.2.zip.002"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "libs-chatterbox",
+      "name": "Chatterbox libraries",
+      "kind": "libs",
+      "version": "2026.12.2",
+      "file": "libs-chatterbox-2026.12.2.zip",
+      "size_bytes": 83776068,
+      "unpacked_bytes": 143335836,
+      "sha256": "5977d05c742297ec730a06e8babc2c67a3bcdb114f62e42aaffc899efb071940",
+      "urls": [],
+      "license": "MIT (chatterbox-tts, resemble-perth, conformer, spacy-pkuseg, srsly); Apache-2.0 (s3tokenizer, onnx, ml-dtypes, diffusers); BSD-3-Clause (omegaconf, antlr4). No GPL. See LICENSES.txt",
+      "recommended": null,
+      "optional": true,
+      "description": {
+        "en": "Libraries Chatterbox needs. Downloaded with a Chatterbox model.",
+        "uk": "Бібліотеки для Chatterbox. Завантажуються разом із моделлю Chatterbox."
+      },
+      "parts": [
+        {
+          "size_bytes": 83776068,
+          "urls": [
+            "https://github.com/ResizeValue/voice-studio/releases/download/packs-2026.12.1/libs-chatterbox-2026.12.2.zip"
+          ]
+        }
+      ]
     }
   ]
 }

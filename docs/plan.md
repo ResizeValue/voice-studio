@@ -1,6 +1,7 @@
 # Voice Studio - plan
 
-Status (2026-12-01): 0.3.3 is current: it downloads packs itself and updates itself.
+Status (2026-12-01): 0.4.0 is current: three engines (Qwen3-TTS, Kokoro, Chatterbox), packs downloaded and
+updated from inside the app, self-update.
 0.3.0 downloaded packs itself. The Models tab reads `catalog.json` (GitHub raw, with
 the bundled copy as the offline fallback), recommends a runtime for the GPU it finds, and downloads, joins,
 verifies and installs packs. Packs are the `packs-2026.12.1` GitHub release, with zips over 2 GiB split into
@@ -26,6 +27,14 @@ matched, and the downloaded CPU runtime runs.
 - 0.3.3: relaunch after the update with `--after-update` (waits, retries while fresh DLLs are locked).
   Verified: 0.3.2 `--selftest --apply-update` reinstalled itself from GitHub; the 0.3.3 setup run as the
   updater runs it installed and reopened the app.
+- 0.4.0: Kokoro 82M (54 built-in voices, 9 languages) and Chatterbox (cloning, emotion, en + 22 languages)
+  as generic engines: a third pack kind "libs" (extra packages put in front of a runtime's own, reusing its
+  torch) + model packs that declare their languages, params and voices; the UI follows the selected engine
+  (voices, languages, knobs). Catalog entries carry "requires", so a model pulls its libraries.
+  Built by agents: workers/kokoro_worker.py + tools/build_kokoro_packs.py, workers/chatterbox_worker.py +
+  tools/build_chatterbox_packs.py + docs/chatterbox.md. Verified through the app Api: Kokoro (CPU) and
+  Chatterbox (GPU, English and Russian) with radio + Whisper; the downloaded Kokoro packs speak from their
+  new folder; the frozen 0.4.0 exe's self-test answers on every engine.
 
 ## Next
 
@@ -34,6 +43,8 @@ matched, and the downloaded CPU runtime runs.
   to make_catalog (each single-part pack then has two hosts). An unused fine-grained token
   "voice-studio-packs-upload" (write access to that repo only) was created for this and can be deleted.
 - The Google Drive folder "Voice Studio Packs" (with packs.json only) is superseded by the GitHub release.
-- More engines: Kokoro (Apache-2.0), Chatterbox (MIT); a CUDA runtime for NVIDIA; a Ukrainian-capable engine.
+- A CUDA runtime for NVIDIA; a Ukrainian-capable engine (none of the three speaks Ukrainian).
+- Kokoro on the GPU is only ~1.5-2x the CPU (MIOpen off: slow convolutions, step-by-step LSTMs).
+- Chatterbox: no batching (one take per call), CPU RTF ~4.5; upstream is archived. Japanese left out (pykakasi is GPL).
 - Microphone recording; waveform view and reference trimming.
 - Listen: fp16 vs bf16 on the GPU (`runtimes/bench/out/`); the app uses bf16.
