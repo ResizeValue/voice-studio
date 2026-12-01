@@ -19,7 +19,9 @@ import webview
 
 import webbrowser
 
-from . import download, i18n, packs, radio
+import threading
+
+from . import download, i18n, packs, radio, updater
 from . import settings as settings_module
 from .jobs import JobQueue
 from .library import Library, new_id, slug
@@ -46,6 +48,8 @@ class Api:
         self._pool = WorkerPool({})
         self._catalog = {"packs": []}
         self._gpus = None
+        # self-update state, outside the job queue so a long generation never holds it up
+        self._update = {"state": "idle", "info": None, "setup": None, "error": None, "progress": ""}
         self._open_data()
 
     def _open_data(self) -> None:
@@ -64,6 +68,62 @@ class Api:
 
     def _shutdown(self) -> None:
         self._pool.stop_all()
+        # a downloaded update installs quietly when the window closes (no restart: the user left)
+        if self._update["state"] == "ready" and self._settings.get("auto_update", True) and updater.can_self_update():
+            updater.run_installer(self._update["setup"], relaunch=False)
+
+    # ---- self-update --------------------------------------------------------------------------
+    def update_status(self) -> dict:
+        return {**self._update, "auto": self._settings.get("auto_update", True), "version": VERSION,
+                "self_update": updater.can_self_update()}
+
+    def update_check(self, manual: bool = False) -> dict:
+        if self._update["state"] in ("checking", "downloading"):
+            return self.update_status()
+        self._update.update(state="checking", error=None)
+
+        class _Progress:  # the job-like object download_setup reports to
+            def report(inner, text):
+                self._update["progress"] = text
+
+            def check(inner):
+                pass
+
+        def run():
+            try:
+                info = updater.check()
+                self._update["info"] = info
+                if not info["newer"]:
+                    self._update["state"] = "none"
+                    return
+                self._update["state"] = "available"
+                if info["self_update"] and info["setup_url"] and (manual or self._settings.get("auto_update", True)):
+                    self._update["state"] = "downloading"
+                    self._update["setup"] = updater.download_setup(info, _Progress())
+                    self._update["state"] = "ready"
+            except Exception as error:  # offline or rate-limited: try again next start
+                self._update.update(state="error", error=f"{type(error).__name__}: {error}")
+                print("update check:", self._update["error"], flush=True)
+        threading.Thread(target=run, daemon=True).start()
+        return self.update_status()
+
+    def update_install(self) -> None:
+        """Install the downloaded update now and start the new version."""
+        if self._update["state"] != "ready":
+            raise ValueError(self._t("update_not_ready"))
+        self._pool.stop_all()
+        updater.run_installer(self._update["setup"], relaunch=True)
+        self._update["state"] = "installing"
+        if self._window:
+            self._window.destroy()
+
+    def update_open_page(self) -> None:
+        info = self._update.get("info") or {}
+        webbrowser.open(info.get("page") or f"https://github.com/{updater.REPO}/releases/latest")
+
+    def set_auto_update(self, enabled: bool) -> dict:
+        self._settings = settings_module.save({"auto_update": bool(enabled)})
+        return self.update_status()
 
     def _default_engine(self) -> str | None:
         tts = [k for k in self._engines if k != "asr"]

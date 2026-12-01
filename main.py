@@ -55,7 +55,28 @@ def selftest() -> int:
         ok &= current["state"] == "done"
         for take_id in (current.get("result") or {}).get("takes", []):
             api.take_delete(take_id)
-    api._shutdown()
+    if "--check-update" in sys.argv or "--apply-update" in sys.argv:
+        # pretend to be very old: the latest release must be found, downloaded and pass its checksum
+        from studio import updater
+
+        class _Quiet:
+            def report(self, text):
+                pass
+
+            def check(self):
+                pass
+        try:
+            info = updater.check("0.0.1")
+            setup = updater.download_setup(info, _Quiet())
+            report["update"] = {"latest": info["latest"], "sha256_published": bool(info["sha256"]),
+                                "self_update": info["self_update"], "setup": setup}
+            if "--apply-update" in sys.argv and info["self_update"]:
+                updater.run_installer(setup, relaunch=False)  # reinstalls in place once this process exits
+                report["update"]["applied"] = True
+        except Exception as error:
+            ok = False
+            report["update"] = f"ERROR {type(error).__name__}: {error}"
+    api._pool.stop_all()
     report["ok"] = bool(ok)
     (LOGS / "selftest.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
     return 0 if ok else 1

@@ -39,7 +39,7 @@ def _documents() -> Path:
 DEFAULT_CATALOG_URL = "https://raw.githubusercontent.com/ResizeValue/voice-studio/main/catalog.json"
 
 DEFAULTS = {"data_root": str(_documents() / "Voice Studio"), "ui_language": "en", "default_engine": None,
-            "packs_url": DEFAULT_PACKS_URL, "catalog_url": DEFAULT_CATALOG_URL}
+            "packs_url": DEFAULT_PACKS_URL, "catalog_url": DEFAULT_CATALOG_URL, "auto_update": True}
 
 
 def load() -> dict:

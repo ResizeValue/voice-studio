@@ -19,6 +19,11 @@
   </nav>
 
   <main>
+    <div class="update-bar" id="updateBar" hidden>
+      <span class="grow" id="updateText"></span>
+      <button class="ghost small" id="updateNotes" data-i18n="update.notes"></button>
+      <button class="primary small" id="updateNow" data-i18n="update.now"></button>
+    </div>
     <!-- ================= SPEAK ================= -->
     <section class="tab" id="tab-speak">
       <div class="grid2">
@@ -182,6 +187,12 @@
             <button class="small" id="dataRootChange" data-i18n="models.change"></button>
           </div>
           <p class="hint" data-i18n="models.dataHint"></p>
+          <h3 data-i18n="update.title"></h3>
+          <div class="row">
+            <label class="inline"><input type="checkbox" id="autoUpdate"> <span data-i18n="update.auto"></span></label>
+            <button class="small" id="updateCheck" data-i18n="update.check"></button>
+          </div>
+          <div class="hint" id="updateState"></div>
           <div class="row">
             <button class="small ghost" id="openLogs" data-i18n="models.logs"></button>
             <span class="muted grow" id="appVersion"></span>

@@ -341,6 +341,34 @@ function applyState() {
   fillRuntimes();
   if (S.tab === "models") renderModels();
 }
+// ---------------------------------------------------------------- self-update
+function renderUpdate(u) {
+  S.update = u;
+  const v = (u.info && u.info.latest) || "";
+  const text = {
+    ready: t("update.ready", { v }), downloading: t("update.downloading", { v, p: u.progress || "" }),
+    available: u.self_update ? t("update.available", { v }) : t("update.available", { v }) + " " + t("update.portable"),
+  }[u.state];
+  $("updateBar").hidden = !text;
+  if (text) {
+    $("updateText").textContent = text;
+    $("updateNow").hidden = u.state !== "ready" && u.self_update;
+    $("updateNow").textContent = u.state === "ready" ? t("update.now") : t("update.page");
+  }
+  $("autoUpdate").checked = !!u.auto;
+  $("updateState").textContent = {
+    checking: t("update.checking"), none: t("update.none", { v: u.version }), error: t("update.error", { e: u.error || "" }),
+  }[u.state] || text || "";
+}
+async function pollUpdate() {
+  try { renderUpdate(await api.update_status()); } catch (e) { return; }
+  if (["checking", "downloading"].includes(S.update.state)) setTimeout(pollUpdate, 1000);
+}
+$("updateNow").onclick = () => (S.update && S.update.state === "ready" ? call("update_install") : call("update_open_page"));
+$("updateNotes").onclick = () => call("update_open_page");
+$("updateCheck").onclick = async () => { renderUpdate(await call("update_check", true)); pollUpdate(); };
+$("autoUpdate").onchange = async () => renderUpdate(await call("set_auto_update", $("autoUpdate").checked));
+
 // ---------------------------------------------------------------- download store
 async function loadStore() {
   $("storeInfo").textContent = "…";
@@ -449,5 +477,7 @@ window.addEventListener("pywebviewready", async () => {
   renderLanguage();
   applyState();
   if (!S.state.engines.length) showTab("models");
+  renderUpdate(await call("update_check", false));  // in the background; the bar appears if there is news
+  pollUpdate();
   pollJobs();
 });

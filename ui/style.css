@@ -100,3 +100,5 @@ th { color: var(--muted); font-weight: 500; }
 .pack .bad { color: var(--bad); }
 .engine { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin-bottom: 8px; }
 .engine pre { white-space: pre-wrap; font-size: 11px; color: var(--muted); margin: 6px 0 0; }
+.update-bar { display: flex; gap: 10px; align-items: center; background: #2a2114; border: 1px solid #6b4a22; border-radius: 8px; padding: 8px 12px; margin-bottom: 14px; font-size: 13px; }
+.update-bar[hidden] { display: none; }
