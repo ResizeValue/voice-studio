@@ -33,6 +33,10 @@ STRINGS = {
         "preset.clean": "Clean (48 kHz, normalised)",
         "preset.radio_hard": "Radio (hard)",
         "preset.radio_distressed": "Radio (distressed)",
+        "rec_no_signal": "The microphone gave no sound. Is it muted (its own mute button)? Check the device and Windows Settings > Privacy > Microphone (allow desktop apps).",
+        "job_clean": "Studio clean-up: {name}",
+        "p_denoise": "removing noise",
+        "p_studio": "studio processing",
     },
     "uk": {
         "consent": "Підтвердіть, що маєте право клонувати цей голос.",
@@ -61,6 +65,10 @@ STRINGS = {
         "preset.clean": "Чистий (48 кГц, нормалізований)",
         "preset.radio_hard": "Радіо (жорстке)",
         "preset.radio_distressed": "Радіо (перебої)",
+        "rec_no_signal": "Мікрофон не дав звуку. Може, він вимкнений кнопкою на ньому? Перевірте пристрій і Параметри Windows > Конфіденційність > Мікрофон (дозвольте класичним програмам).",
+        "job_clean": "Студійне очищення: {name}",
+        "p_denoise": "прибираю шум",
+        "p_studio": "студійна обробка",
     },
 }
 LANGUAGES = {"en": "English", "uk": "Українська"}

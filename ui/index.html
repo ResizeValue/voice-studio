@@ -12,6 +12,7 @@
     <button class="nav active" data-tab="speak" data-i18n="nav.speak"></button>
     <button class="nav" data-tab="voices" data-i18n="nav.voices"></button>
     <button class="nav" data-tab="create" data-i18n="nav.create"></button>
+    <button class="nav" data-tab="studio" data-i18n="nav.studio"></button>
     <button class="nav" data-tab="batch" data-i18n="nav.batch"></button>
     <button class="nav" data-tab="models" data-i18n="nav.models"></button>
     <label class="side-lang"><span data-i18n="ui.language"></span><select id="uiLang"></select></label>
@@ -46,6 +47,7 @@
             <label><span data-i18n="f.takes"></span><input id="speakTakes" type="number" min="1" max="10" value="3"></label>
             <label><span data-i18n="f.seed"></span><input id="speakSeed" data-i18n-ph="ph.random"></label>
           </div>
+          <label class="inline" id="speakAccentWrap" hidden data-i18n-title="speak.accentFreeTitle"><input type="checkbox" id="speakAccentFree"> <span data-i18n="speak.accentFree"></span></label>
           <div class="row presets" id="speakPresets"></div>
           <details>
             <summary data-i18n="speak.params"></summary>
@@ -112,6 +114,46 @@
           <label class="inline consent"><input type="checkbox" id="cloneConsent"> <span data-i18n="clone.consent"></span></label>
           <div class="row end"><button class="primary" id="cloneGo" data-i18n="clone.save"></button></div>
           <p class="hint" data-i18n="clone.hint"></p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= STUDIO ================= -->
+    <section class="tab hidden" id="tab-studio">
+      <div class="grid2">
+        <div class="panel">
+          <h3 data-i18n="studio.mic"></h3>
+          <div class="row">
+            <label class="grow"><span data-i18n="studio.device"></span><select id="recDevice"></select></label>
+            <button id="recCheck" data-i18n="studio.check"></button>
+          </div>
+          <div class="meter"><div id="recMeter"></div></div>
+          <div class="hint" id="recCheckResult" data-i18n="studio.checkHint"></div>
+          <h3 data-i18n="studio.sample"></h3>
+          <div class="row">
+            <label><span data-i18n="studio.readLang"></span><select id="recReadLang"></select></label>
+            <button class="ghost" id="recNextText" data-i18n="studio.nextText"></button>
+            <label class="inline"><input type="checkbox" id="recUseReading" checked> <span data-i18n="studio.useReading"></span></label>
+          </div>
+          <div class="reading" id="recReading"></div>
+          <p class="hint" data-i18n="studio.readHint"></p>
+          <div class="row bar">
+            <input class="grow" id="recName" data-i18n-ph="studio.namePh">
+            <span class="muted" id="recTime"></span>
+            <button class="primary" id="recGo" data-i18n="studio.record"></button>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="row bar">
+            <h3 class="grow" data-i18n="studio.recordings"></h3>
+            <button id="recImport" data-i18n="studio.import"></button>
+          </div>
+          <div class="hintline" id="recNoCleaner" hidden><span data-i18n="studio.noCleaner"></span> <button class="small" id="recNoCleanerGo" data-i18n="nav.models"></button></div>
+          <div class="row">
+            <label><span data-i18n="studio.cleanHow"></span><select id="recCleanHow"></select></label>
+            <label><span data-i18n="studio.asrLang"></span><select id="recAsrLang"></select></label>
+          </div>
+          <div id="recList" class="takes"></div>
         </div>
       </div>
     </section>

@@ -21,10 +21,11 @@ import webbrowser
 
 import threading
 
-from . import download, i18n, packs, radio, updater
+from . import download, i18n, packs, radio, recorder, updater, voicefx
 from . import settings as settings_module
 from .jobs import JobQueue
 from .library import Library, new_id, slug
+from .recordings import READING, VOICE_LANGUAGE, Recordings
 from .settings import LOGS, VERSION
 from .workers import WorkerPool
 
@@ -48,6 +49,7 @@ class Api:
         self._pool = WorkerPool({})
         self._catalog = {"packs": []}
         self._gpus = None
+        self._recorder = recorder.Recorder()
         # self-update state, outside the job queue so a long generation never holds it up
         self._update = {"state": "idle", "info": None, "setup": None, "error": None, "progress": ""}
         self._open_data()
@@ -56,6 +58,7 @@ class Api:
         """(Re)open the library and the packs of the current data root."""
         self._paths = settings_module.data_paths(self._settings)
         self._library = Library(str(self._paths["library"]))
+        self._recordings = Recordings(self._paths["root"] / "recordings")
         self._rescan()
 
     def _rescan(self) -> None:
@@ -67,6 +70,7 @@ class Api:
         self._window = window
 
     def _shutdown(self) -> None:
+        self._recorder.cancel()
         self._pool.stop_all()
         # a downloaded update installs quietly when the window closes (no restart: the user left)
         if self._update["state"] == "ready" and self._settings.get("auto_update", True) and updater.can_self_update():
@@ -142,10 +146,10 @@ class Api:
         engines = [{"id": key, **{k: v for k, v in spec.items() if k in ("label", "engine", "license", "runtime",
                                                                          "can_design", "can_clone", "can_speak",
                                                                          "batch_size", "languages", "params",
-                                                                         "voices")}}
-                   for key, spec in self._engines.items() if key != "asr"]
+                                                                         "voices", "accent_free")}}
+                   for key, spec in self._engines.items() if key not in ("asr", "enhance")]
         return {"version": VERSION, "engines": engines, "default_engine": self._default_engine(),
-                "asr": "asr" in self._engines, "packs": self._packs,
+                "asr": "asr" in self._engines, "enhance": "enhance" in self._engines, "packs": self._packs,
                 "missing": packs.missing(self._packs, self._engines),
                 "packs_dir": str(self._paths["packs"]), "packs_url": self._settings.get("packs_url"),
                 "data_root": str(self._paths["root"]), "library": str(self._paths["library"]), "logs": str(LOGS),
@@ -308,6 +312,85 @@ class Api:
             job.report(self._t("p_transcribing"))
             return self._pool.get("asr").call("check", {"path": path, "text": "", "language": language},
                                               on_progress=job.report)
+        return self._jobs.submit("asr", self._t("job_transcribe"), run)
+
+    # ---- studio: microphone, recordings, clean-up -----------------------------------------------
+    def rec_devices(self) -> list:
+        return recorder.devices()
+
+    def rec_start(self, device_id) -> dict:
+        self._recorder.start(None if device_id in (None, "") else int(device_id))
+        return self._recorder.level()
+
+    def rec_level(self) -> dict:
+        return self._recorder.level()
+
+    def rec_stop(self, keep: bool, name: str = "", text: str = "", language: str = "") -> dict:
+        """keep=False: a microphone check, only the analysis comes back. keep=True: a saved recording."""
+        wave, analysis = self._recorder.stop()
+        if not keep:
+            return {"analysis": analysis}
+        if "no_signal" in analysis["verdicts"]:
+            raise ValueError(self._t("rec_no_signal"))
+        name = name.strip() or time.strftime("Recording %Y-%m-%d %H:%M")
+        return self._recordings.create(recorder.trim_silence(wave), name, "mic", text.strip(), language)
+
+    def rec_cancel(self) -> None:
+        self._recorder.cancel()
+
+    def reading_texts(self) -> dict:
+        return {"texts": READING, "voice_language": VOICE_LANGUAGE}
+
+    def recordings(self) -> list:
+        return self._recordings.list()
+
+    def recording_import(self) -> dict | None:
+        picked = self._window.create_file_dialog(webview.FileDialog.OPEN, file_types=AUDIO_TYPES)
+        if not picked:
+            return None
+        wave = recorder.load(picked[0])
+        return self._recordings.create(wave, Path(picked[0]).stem, "file", source_file=picked[0])
+
+    def recording_update(self, rec_id: str, changes: dict) -> dict:
+        return self._recordings.update(rec_id, changes)
+
+    def recording_delete(self, rec_id: str) -> None:
+        self._recordings.delete(rec_id)
+
+    def recording_clean(self, rec_id: str, keep_room_db=None) -> dict:
+        """Noise removal (DeepFilterNet, when its packs are installed) and then the studio chain -> clean.wav.
+        keep_room_db: how much of the room to leave (dB of attenuation limit); None removes all of it."""
+        item = self._recordings.get(rec_id)
+
+        def run(job):
+            folder = Path(item["folder"])
+            source, denoised = item["path"], False
+            if "enhance" in self._engines:
+                job.report(self._t("p_denoise"))
+                target = folder / "denoised.wav"
+                params = {"atten_lim_db": float(keep_room_db) if keep_room_db not in (None, "", 0, "0") else None}
+                self._pool.get("enhance").call("enhance", {"items": [{"in": source, "out": str(target)}],
+                                                           "params": params}, on_progress=job.report)
+                source, denoised = str(target), True
+            job.check()
+            job.report(self._t("p_studio"))
+            wave = voicefx.studio(recorder.load(source))
+            recorder.write(folder / "clean.wav", wave)
+            if denoised:
+                Path(source).unlink(missing_ok=True)
+            return self._recordings.update(rec_id, {"clean": {"denoised": denoised, "keep_room_db": keep_room_db,
+                                                              "created": time.strftime("%Y-%m-%d %H:%M:%S"),
+                                                              "analysis": recorder.analyse(wave)}})
+        return self._jobs.submit("clean", self._t("job_clean", name=item.get("name", "")), run)
+
+    def recording_transcribe(self, rec_id: str, language: str = "Auto") -> dict:
+        item = self._recordings.get(rec_id)
+
+        def run(job):
+            job.report(self._t("p_transcribing"))
+            heard = self._pool.get("asr").call("check", {"path": item["clean_path"] or item["path"], "text": "",
+                                                         "language": language}, on_progress=job.report)
+            return self._recordings.update(rec_id, {"text": heard["heard"]})
         return self._jobs.submit("asr", self._t("job_transcribe"), run)
 
     # ---- VoiceDesign --------------------------------------------------------------------------

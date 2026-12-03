@@ -30,6 +30,7 @@ MOCK_JS = r"""
     state: () => data.state, voices: () => data.voices, takes: () => data.takes, drafts: () => data.drafts,
     batches: () => data.batches, catalog: () => data.catalog, update_status: () => data.update,
     update_check: () => data.update, jobs: () => data.jobs, set_ui_language: (l) => ({ ...data.state, ui_language: l }),
+    rec_devices: () => data.rec_devices, reading_texts: () => data.reading, recordings: () => data.recordings,
   };
   window.pywebview = { api: new Proxy({}, { get: (_, name) => async (...args) => (answers[name] ? answers[name](...args) : null) }) };
   window.addEventListener("load", () => {
@@ -40,13 +41,29 @@ MOCK_JS = r"""
 """
 
 
+SAMPLE_RECORDINGS = [  # what the Studio tab lists when the real data root has no recordings yet
+    {"id": "r1", "name": "My voice (English)", "created": "2026-12-03 10:20:00", "origin": "mic", "text":
+     "Welcome back. Today I want to show you something we have been building for a while.", "language": "en",
+     "path": "raw.wav", "clean_path": "clean.wav", "folder": ".",
+     "analysis": {"duration": 17.4, "peak_db": -6.1, "noise_db": -58.2, "speech_db": -18.3, "snr_db": 39.9,
+                  "clipped": 0, "verdicts": ["noisy"]},
+     "clean": {"denoised": True, "analysis": {"verdicts": ["good"]}}},
+    {"id": "r2", "name": "Devlog 14 voice track", "created": "2026-12-03 09:05:00", "origin": "file", "text": "",
+     "language": "", "path": "raw.wav", "clean_path": None, "folder": ".",
+     "analysis": {"duration": 312.0, "peak_db": -0.1, "noise_db": -47.0, "speech_db": -14.2, "snr_db": 32.8,
+                  "clipped": 120, "verdicts": ["clipping", "noisy"]}, "clean": None},
+]
+
+
 def snapshot_data() -> dict:
     from studio.api import Api
     api = Api()
     voices = api.voices()
     data = {"state": api.state(), "voices": voices, "takes": api.takes(None, None, 6), "drafts": api.drafts(),
             "batches": api.batches(), "catalog": api.catalog(),
-            "update": {**api.update_status(), "state": "ready", "info": {"latest": "9.9.9"}}, "jobs": []}
+            "update": {**api.update_status(), "state": "ready", "info": {"latest": "9.9.9"}}, "jobs": [],
+            "rec_devices": api.rec_devices(), "reading": api.reading_texts(),
+            "recordings": api.recordings() or SAMPLE_RECORDINGS}
     api._pool.stop_all()
     return data
 

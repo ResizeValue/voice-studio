@@ -81,6 +81,7 @@ function syncEngine(prefix) {  // the engine picker of a tab drives its voices, 
     // Qwen's sampling knobs are for experts; Kokoro's speed and Chatterbox's emotion are the point
     $("speakParams").closest("details").open = !!e && e.engine !== "qwen";
     $("speakPlayRef").hidden = builtinOnly(e);
+    $("speakAccentWrap").hidden = !(e && e.accent_free && !builtinOnly(e));
     showVoiceMeta();
   }
 }
@@ -91,6 +92,8 @@ function readParams(engineId) {
       if (i.type === "checkbox") out[i.dataset.key] = i.checked;
       else { const v = parseFloat(i.value); if (!isNaN(v)) out[i.dataset.key] = v; }
     });
+    const e = engineOf($("speakRuntime").value);  // "accent-free" = the engine's own params for it (studio/packs.py)
+    if (e && e.accent_free && !$("speakAccentWrap").hidden && $("speakAccentFree").checked) Object.assign(out, e.accent_free);
     return out;
   }
   for (const p of (engineOf(engineId) || {}).params || []) out[p.key] = p.default;  // another engine: its defaults
@@ -112,7 +115,7 @@ function seedValue(id) { const v = $(id).value.trim(); return v === "" ? null : 
 
 // ---------------------------------------------------------------- tabs
 const TAB_REFRESH = { speak: () => refreshTakes(), voices: () => renderVoices(), create: () => refreshDrafts(),
-  batch: () => refreshBatches(), models: () => { renderModels(); loadStore(); } };
+  studio: () => refreshStudio(), batch: () => refreshBatches(), models: () => { renderModels(); loadStore(); } };
 document.querySelectorAll(".nav").forEach((b) => b.addEventListener("click", () => {
   S.tab = b.dataset.tab;
   document.querySelectorAll(".nav").forEach((x) => x.classList.toggle("active", x === b));
@@ -295,6 +298,158 @@ $("cloneGo").onclick = async () => {
   const v = await call("voice_from_file", $("cloneName").value, clonePath, $("cloneText").value, $("cloneLang").value,
     tags($("cloneTags").value), $("cloneConsent").checked);
   toast(t("saved.voice", { name: v.name })); await loadVoices();
+};
+
+// ---------------------------------------------------------------- studio: microphone, recordings
+const REC = { timer: null, mode: null, reading: { lang: "en", index: 0 }, texts: null, checkLeft: 0 };
+const READ_LANGS = [["en", "English"], ["uk", "Українська"], ["ru", "Русский"]];
+function meter(level) {
+  const db = level.peak_db ?? -120, fill = $("recMeter");
+  fill.style.width = Math.max(0, Math.min(100, ((db + 60) / 60) * 100)) + "%";
+  fill.className = db > -3 ? "bad" : db > -12 ? "warn" : "";
+}
+function verdictHtml(a) {
+  if (!a || !a.verdicts) return "";
+  const cls = (v) => (v === "good" ? "good" : ["no_signal", "clipping"].includes(v) ? "bad" : "mid");
+  const stats = a.speech_db !== undefined ? `<span class="meta">${esc(t("rec.stats", { speech: a.speech_db, noise: a.noise_db, snr: a.snr_db }))}</span>` : "";
+  return `<div class="verdicts">${a.verdicts.map((v) => `<span class="score ${cls(v)}">${esc(t("rec.v." + v))}</span>`).join("")} ${stats}</div>`;
+}
+function showReading() {
+  const list = (REC.texts && REC.texts.texts[REC.reading.lang]) || [];
+  $("recReading").textContent = list.length ? list[REC.reading.index % list.length] : "";
+  $("recReading").classList.toggle("off", !$("recUseReading").checked);
+}
+async function refreshStudio() {
+  if (!REC.texts) {
+    REC.texts = await call("reading_texts");
+    fillSelect($("recReadLang"), READ_LANGS, LANG === "uk" ? "uk" : "en");
+    REC.reading.lang = $("recReadLang").value;
+  }
+  if (!REC.mode) {
+    const devices = await call("rec_devices");
+    const was = $("recDevice").value;
+    fillSelect($("recDevice"), devices.map((d) => [String(d.id), d.name]), was || undefined);
+  }
+  fillSelect($("recCleanHow"), [["all", t("studio.cleanAll")], ["room", t("studio.cleanRoom")]], $("recCleanHow").value || "all");
+  fillSelect($("recAsrLang"), [["Auto", t("studio.auto")], ["English", "English"], ["Ukrainian", "Українська"], ["Russian", "Русский"]],
+    $("recAsrLang").value || "Auto");
+  $("recNoCleaner").hidden = !!S.state.enhance;
+  showReading();
+  renderRecordings(await call("recordings"));
+}
+function renderRecordings(items) {
+  const box = $("recList");
+  box.innerHTML = items.length ? "" : `<p class="hint">${esc(t("studio.empty"))}</p>`;
+  for (const r of items) {
+    const a = r.analysis || {}, c = r.clean;
+    const origin = t(r.origin === "file" ? "studio.fromFile" : "studio.fromMic");
+    const node = el(`<div class="take">
+      <div class="top"><b class="grow">${esc(r.name)}</b>
+        <span class="meta">${a.duration ?? "?"} ${t("voices.sec")} · ${esc(origin)} · ${esc(r.created)}</span>
+        <button class="small ghost danger" data-del>✕</button></div>
+      ${verdictHtml(a)}
+      <div class="row bar"><button class="small" data-play>${esc(t("studio.original"))}</button>
+        ${r.clean_path ? `<button class="small primary" data-play-clean>${esc(t("studio.cleaned"))}</button>` : ""}
+        <button class="small" data-clean>${esc(t("studio.clean"))}</button>
+        ${c ? `<span class="meta">${esc(t("studio.cleanDone", { how: t(c.denoised ? "studio.denoised" : "studio.chainOnly") }))}</span>` : ""}</div>
+      <textarea rows="2" data-text placeholder="${esc(t("studio.textPh"))}">${esc(r.text || "")}</textarea>
+      <div class="row bar">
+        <button class="small" data-asr ${S.state.asr ? "" : "disabled"}>${esc(t("studio.transcribe"))}</button>
+        <button class="small" data-voice>${esc(t("studio.makeVoice"))}</button>
+        <button class="small" data-revoice>${esc(t("studio.revoice"))}</button>
+        <span class="grow"></span>
+        <button class="small ghost" data-folder>${esc(t("studio.folder"))}</button></div>
+    </div>`);
+    node.querySelector("[data-play]").onclick = () => play(r.path);
+    const pc = node.querySelector("[data-play-clean]"); if (pc) pc.onclick = () => play(r.clean_path);
+    node.querySelector("[data-del]").onclick = async () => {
+      if (await confirmBox(t("studio.confirmDelete", { name: r.name }))) { await call("recording_delete", r.id); refreshStudio(); }
+    };
+    node.querySelector("[data-clean]").onclick = async () => {
+      watch(await call("recording_clean", r.id, $("recCleanHow").value === "room" ? 12 : null), null, () => refreshStudio());
+    };
+    const text = node.querySelector("[data-text]");
+    text.onchange = () => call("recording_update", r.id, { text: text.value });
+    node.querySelector("[data-asr]").onclick = async () => {
+      watch(await call("recording_transcribe", r.id, $("recAsrLang").value), null, () => refreshStudio());
+    };
+    node.querySelector("[data-folder]").onclick = () => call("open_folder", r.folder);
+    node.querySelector("[data-voice]").onclick = () => {
+      if (!text.value.trim()) toast(t("studio.needText"), true);
+      else if ((a.duration || 0) > 25) toast(t("studio.longForClone", { n: Math.round(a.duration) }));
+      clonePath = r.clean_path || r.path;
+      $("clonePath").textContent = clonePath; $("clonePath").removeAttribute("data-i18n");
+      $("clonePlay").disabled = false; $("cloneTranscribe").disabled = false;
+      $("cloneName").value = r.name; $("cloneText").value = text.value;
+      const lang = (REC.texts && REC.texts.voice_language[r.language]) || "English";
+      if ([...$("cloneLang").options].some((o) => o.value === lang)) $("cloneLang").value = lang;
+      showTab("create");
+    };
+    node.querySelector("[data-revoice]").onclick = () => {
+      if (!text.value.trim()) return toast(t("studio.needText"), true);
+      showTab("speak");
+      $("speakText").value = text.value;
+      if (!$("speakAccentWrap").hidden) $("speakAccentFree").checked = true;
+      toast(t("studio.revoiceHint"));
+    };
+    box.appendChild(node);
+  }
+}
+function stopPolling() { clearInterval(REC.timer); REC.timer = null; }
+function startPolling(onTick) {
+  stopPolling();
+  REC.timer = setInterval(async () => {
+    const level = await api.rec_level();
+    meter(level);
+    onTick(level);
+  }, 100);
+}
+function setRecButtons() {
+  $("recGo").textContent = t(REC.mode === "record" ? "studio.stop" : "studio.record");
+  $("recGo").classList.toggle("recording", REC.mode === "record");
+  $("recGo").disabled = REC.mode === "check";
+  $("recCheck").disabled = !!REC.mode;
+  $("recDevice").disabled = !!REC.mode;
+}
+$("recReadLang").onchange = () => { REC.reading = { lang: $("recReadLang").value, index: 0 }; showReading(); };
+$("recNextText").onclick = () => { REC.reading.index += 1; showReading(); };
+$("recUseReading").onchange = showReading;
+$("recNoCleanerGo").onclick = () => showTab("models");
+$("recImport").onclick = async () => { if (await call("recording_import")) refreshStudio(); };
+$("recCheck").onclick = async () => {
+  await call("rec_start", $("recDevice").value);
+  REC.mode = "check"; REC.checkLeft = 6; setRecButtons();
+  const finish = async () => {
+    stopPolling(); clearInterval(REC.countdown);
+    const result = await call("rec_stop", false);
+    REC.mode = null; setRecButtons(); meter({ peak_db: -120 });
+    $("recCheckResult").innerHTML = verdictHtml(result.analysis);
+  };
+  $("recCheckResult").textContent = t("studio.checking", { n: REC.checkLeft });
+  REC.countdown = setInterval(() => {
+    REC.checkLeft -= 1;
+    if (REC.checkLeft <= 0) finish();
+    else $("recCheckResult").textContent = t("studio.checking", { n: REC.checkLeft });
+  }, 1000);
+  startPolling(() => {});
+};
+$("recGo").onclick = async () => {
+  if (REC.mode === "record") {
+    stopPolling();
+    REC.mode = null; setRecButtons(); meter({ peak_db: -120 }); $("recTime").textContent = "";
+    const reading = $("recUseReading").checked;
+    const item = await call("rec_stop", true, $("recName").value, reading ? $("recReading").textContent : "",
+      reading ? REC.reading.lang : "");
+    $("recCheckResult").innerHTML = verdictHtml(item.analysis);
+    refreshStudio();
+    return;
+  }
+  await call("rec_start", $("recDevice").value);
+  REC.mode = "record"; setRecButtons();
+  startPolling((level) => {
+    $("recTime").textContent = `${level.seconds} ${t("voices.sec")}`;
+    if (level.full) $("recGo").click();
+  });
 };
 
 // ---------------------------------------------------------------- batch

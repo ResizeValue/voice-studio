@@ -9,12 +9,13 @@ Three kinds, so one copy of a model works with every runtime that can run it:
             reuse its torch, so an engine with other pins costs megabytes, not a second runtime
             {"kind": "libs", "id", "engine", "site": "site", "runtimes": [families]}
   model     weights + licence (tools/build_model_pack.py, tools/build_kokoro_packs.py, ...)
-            {"kind": "model", "id", "name", "engine": "qwen" | "kokoro" | "chatterbox" | "whisper",
-             "role": "clone" | "design" | "speak" | "asr", "runtimes": [families], "weights": "weights",
+            {"kind": "model", "id", "name", "engine": "qwen" | "kokoro" | "chatterbox" | "whisper" | "deepfilter",
+             "role": "clone" | "design" | "speak" | "asr" | "enhance", "runtimes": [families], "weights": "weights",
              "requires_libs": <libs id>, "license", "languages", "params", "voices"}
 
 Roles: "clone" speaks with a library voice (a reference recording), "design" makes a voice from a
-description, "speak" uses the model's own built-in voices (the pack lists them), "asr" is Whisper.
+description, "speak" uses the model's own built-in voices (the pack lists them), "asr" is Whisper,
+"enhance" removes noise from a recording (DeepFilterNet; the special engine id "enhance", like "asr").
 
 An ENGINE is what the UI offers: an engine family with its model(s) on one installed runtime,
 e.g. "Qwen3-TTS 1.7B on the AMD GPU". Engines are rebuilt on every scan.
@@ -38,6 +39,10 @@ QWEN_PARAMS = [
 ]
 # engines whose worker is generic: workers/<engine>_worker.py --site <libs> --device <d> --weights <model>...
 GENERIC_ENGINES = {"kokoro": "Kokoro 82M", "chatterbox": "Chatterbox"}
+# "accent-free" cloning: the params that make an engine copy a reference's timbre but not its pronunciation.
+# Qwen: the speaker embedding only (x-vector), no in-context continuation of the reference audio. Chatterbox:
+# cfg_weight 0, its own advice against a reference's accent leaking into another language.
+ACCENT_FREE = {"qwen": {"x_vector_only": True}, "chatterbox": {"cfg_weight": 0.0}}
 SHORT = {"torch-rocm": "AMD GPU", "torch-cuda": "NVIDIA GPU", "torch-cpu": "CPU"}
 
 
@@ -111,6 +116,7 @@ def engines(packs: list, cache_dir: Path) -> dict:
                 "worker": str(RESOURCES / "workers" / "qwen_worker.py"), "args": args,
                 "batch_size": runtime.get("batch_size", 4), "can_clone": base in usable,
                 "can_design": design in usable, "can_speak": False, "license": (base or design).get("license"),
+                "accent_free": ACCENT_FREE["qwen"] if base in usable else None,
                 "languages": [{"code": n, "name": n} for n in (base or design).get("languages", [])],
                 "params": QWEN_PARAMS, "voices": []}
     libs = {p.get("engine"): p for p in packs if p.get("kind") == "libs" and p["ok"]}
@@ -141,6 +147,7 @@ def engines(packs: list, cache_dir: Path) -> dict:
                 "batch_size": runtime.get("batch_size", 4),
                 "can_clone": any(m.get("role") == "clone" for m in usable), "can_design": False,
                 "can_speak": any(m.get("role") == "speak" for m in usable),
+                "accent_free": ACCENT_FREE.get(name) if any(m.get("role") == "clone" for m in usable) else None,
                 "license": usable[0].get("license"), "languages": languages,
                 "params": usable[0].get("params", []), "voices": [v for m in usable for v in m.get("voices", [])]}
     whisper = next((m for m in models if m.get("engine") == "whisper"), None)
@@ -152,6 +159,18 @@ def engines(packs: list, cache_dir: Path) -> dict:
             found["asr"] = {"label": whisper.get("name"), "engine": "whisper", "runtime": runtime["id"],
                             "python": runtime["python_path"], "worker": str(RESOURCES / "workers" / "asr_worker.py"),
                             "args": ["--model-dir", whisper["weights_path"], "--device", "cpu"]}
+    cleaner = next((m for m in models if m.get("engine") == "deepfilter" and m.get("role") == "enhance"), None)
+    cleaner_libs = libs.get("deepfilter")
+    if cleaner and cleaner_libs:
+        # tiny model: the CPU, in whichever runtime is there (CPU runtime first, keeping the GPU free)
+        runtime = next((r for r in sorted(runtimes, key=lambda r: r.get("family") != "torch-cpu")
+                        if runs_on(cleaner, r.get("family")) and runs_on(cleaner_libs, r.get("family"))), None)
+        if runtime:
+            found["enhance"] = {"label": cleaner.get("name"), "engine": "deepfilter", "runtime": runtime["id"],
+                                "python": runtime["python_path"],
+                                "worker": str(RESOURCES / "workers" / "enhance_worker.py"),
+                                "args": ["--site", cleaner_libs["site_path"], "--weights", cleaner["weights_path"],
+                                         "--device", "cpu"]}
     return found
 
 
@@ -172,6 +191,9 @@ def missing(packs: list, found: dict) -> list:
             hints.append(f"half_{engine}")
     if ("model", "whisper", "asr") not in kinds:
         hints.append("no_whisper")
+    has_cleaner = ("model", "deepfilter", "enhance") in kinds
+    if has_cleaner != any(p.get("kind") == "libs" and p.get("engine") == "deepfilter" and p.get("ok") for p in packs):
+        hints.append("half_deepfilter")
     if any(p.get("kind") == "model" for p in packs) and not found:
         hints.append("no_compatible_runtime")
     return hints

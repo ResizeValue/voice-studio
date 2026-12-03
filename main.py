@@ -85,6 +85,17 @@ def selftest() -> int:
         except Exception as error:
             ok = False
             report["engines"][engine] = f"ERROR {error}"
+    if state.get("enhance"):
+        try:
+            report["enhance"] = api._pool.get("enhance").call("info")
+        except Exception as error:
+            ok = False
+            report["enhance"] = f"ERROR {error}"
+    try:  # PortAudio must load in the frozen app (sounddevice's DLL); listing devices records nothing
+        report["mic_devices"] = [d["name"] for d in api.rec_devices()]
+    except Exception as error:
+        ok = False
+        report["mic_devices"] = f"ERROR {type(error).__name__}: {error}"
     if "--generate" in sys.argv and state["engines"] and api.voices():
         job = api.generate(api.voices()[0]["id"], "Voice Studio self test.", "English", 1, 1, state["default_engine"],
                            {}, [], False)

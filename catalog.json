@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "updated": "2026-12-01",
+  "updated": "2026-12-03",
   "packs": [
     {
       "id": "runtime-torch-rocm",
@@ -341,6 +341,61 @@
           "size_bytes": 83776068,
           "urls": [
             "https://github.com/ResizeValue/voice-studio/releases/download/packs-2026.12.1/libs-chatterbox-2026.12.2.zip"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "deepfilternet3",
+      "name": "DeepFilterNet3 (noise removal)",
+      "kind": "model",
+      "version": "2026.12.1",
+      "file": "deepfilternet3-2026.12.1.zip",
+      "size_bytes": 7997826,
+      "unpacked_bytes": 8728657,
+      "sha256": "a537c9c60a0a3f9e388ba13a3ad0e91bce2c78ef1d9606cca5cc54998dde4704",
+      "urls": [],
+      "license": "MIT OR Apache-2.0",
+      "recommended": "any",
+      "optional": true,
+      "description": {
+        "en": "Noise removal for your recordings (Studio tab): fans, hum, room noise, keyboard. Tiny and fast, on the CPU.",
+        "uk": "Шумозаглушення для ваших записів (вкладка «Студія»): вентилятор, гул, шум кімнати, клавіатура. Маленьке і швидке, на процесорі."
+      },
+      "requires": [
+        "libs-enhance"
+      ],
+      "parts": [
+        {
+          "size_bytes": 7997826,
+          "urls": [
+            "https://github.com/ResizeValue/voice-studio/releases/download/packs-2026.12.1/deepfilternet3-2026.12.1.zip"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "libs-enhance",
+      "name": "Noise removal libraries",
+      "kind": "libs",
+      "version": "2026.12.1",
+      "file": "libs-enhance-2026.12.1.zip",
+      "size_bytes": 192429,
+      "unpacked_bytes": 1477240,
+      "sha256": "3cac169f7ae00ac441bc0adf69a569aa03d0dca5a3931081972d411433fe80c8",
+      "urls": [],
+      "license": "deepfilternet: MIT (the repository: MIT or Apache-2.0); loguru: MIT; win32-setctime: MIT",
+      "recommended": "any",
+      "optional": true,
+      "description": {
+        "en": "Libraries the noise removal needs. Downloaded with it.",
+        "uk": "Бібліотеки для шумозаглушення. Завантажуються разом із ним."
+      },
+      "parts": [
+        {
+          "size_bytes": 192429,
+          "urls": [
+            "https://github.com/ResizeValue/voice-studio/releases/download/packs-2026.12.1/libs-enhance-2026.12.1.zip"
           ]
         }
       ]

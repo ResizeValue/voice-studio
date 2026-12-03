@@ -15,6 +15,12 @@ Everything runs offline on your own PC: on the CPU, on an AMD Radeon RX 9000 or 
   `<id>.wav` per line plus a manifest.
 - **Post-processing**: clean (48 kHz, normalised) and two military-radio treatments.
 - **Word check**: Whisper hears each take and scores it against the text, so a garbled take stands out.
+- **Studio**: record your own voice in the app (microphone check with voice and room levels, texts to read
+  for a voice sample), open any voice track, clean it up (DeepFilterNet noise removal, then de-rumble,
+  de-ess, compression and loudness to about -16 LUFS), get its text from Whisper, and turn it into a voice.
+- **Accent-free speech**: an option that takes only the timbre of a cloned voice, not its pronunciation
+  (Qwen: speaker embedding only; Chatterbox: `cfg_weight` 0). Write or dictate a script in English and hear it
+  in your own voice without your accent; the voice is a little less like you than a full clone.
 - Interface in English and Ukrainian.
 
 Engines (each is optional; install the ones you want):
@@ -56,6 +62,7 @@ You need **one runtime** and **the models** you want.
 | `whisper-small` | model | 0.48 GB | Optional: word check of takes and transcription of recordings. |
 | `kokoro-82m` + `libs-kokoro` | model + libraries | 0.36 + ~1 GB | Optional: Kokoro, 54 built-in voices. The libraries come along automatically. |
 | `chatterbox-en` / `chatterbox-multilingual` + `libs-chatterbox` | models + libraries | 3.2 / 3.2 + 0.14 GB | Optional: Chatterbox cloning in English / 22 more languages. |
+| `deepfilternet3` + `libs-enhance` | model + libraries | 8 MB + 0.2 MB | Optional: noise removal on the Studio tab (DeepFilterNet3, CPU, ~50× real time). |
 
 A **libraries** pack (`libs-*`) holds the extra Python packages one engine needs. It sits in front of the runtime's
 own and reuses its PyTorch, so a new engine costs megabytes, not another runtime.
@@ -91,7 +98,7 @@ Windows, Python 3.12 and [uv](https://docs.astral.sh/uv/):
 
 ```powershell
 uv venv runtimes\app --python 3.12 --managed-python   # a standard CPython (see tools\release.ps1)
-uv pip install --python runtimes\app\Scripts\python.exe pywebview numpy scipy soundfile pyinstaller pillow
+uv pip install --python runtimes\app\Scripts\python.exe pywebview numpy scipy soundfile sounddevice pyinstaller pillow
 runtimes\app\Scripts\python.exe main.py          # run from source (data folder: see above)
 powershell -File tools\release.ps1               # exe + installer (Inno Setup 6) + portable zip
 ```
@@ -135,7 +142,7 @@ languages in a hidden Edge, with the real library as mock data (layout work with
 Voice Studio is made by **Blacksmith Forge** and released under MIT. Every pack carries its own licence:
 
 - Qwen3-TTS and Kokoro-82M are Apache-2.0. Some of Kokoro's voices need attribution; it is in the pack's `NOTICE.txt`.
-- Chatterbox, Perth and Whisper are MIT.
+- Chatterbox, Perth and Whisper are MIT. DeepFilterNet3 is MIT or Apache-2.0.
 - PyTorch is BSD-3-Clause. ROCm is AMD's; the CUDA and cuDNN libraries in `runtime-torch-cuda` are NVIDIA's
   redistributable components, shipped as the PyTorch wheels ship them.
 - `libs-kokoro` contains **GPL-3.0** components: espeak-ng and phonemizer-fork. They run only inside the separate Kokoro

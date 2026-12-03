@@ -147,3 +147,15 @@ th { color: var(--muted); font-weight: 500; }
   display: flex; flex-direction: column; gap: 12px; }
 #speakSeed, #designSeed, #batchSeed { width: 110px; }
 label:has(> .runtimeSelect) { flex-basis: 100%; }  /* engine names are long: their own line */
+
+/* ---- studio tab */
+.meter { height: 8px; background: var(--bg); border: 1px solid var(--line); border-radius: 4px; overflow: hidden; }
+.meter > div { height: 100%; width: 0; background: var(--good); transition: width .08s linear; }
+.meter > div.warn { background: var(--warn); }
+.meter > div.bad { background: var(--bad); }
+.reading { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px;
+  font-size: 16px; line-height: 1.6; }
+.reading.off { opacity: .45; }
+.verdicts { display: flex; gap: 6px; flex-wrap: wrap; }
+.take textarea { min-height: 52px; }
+#recGo.recording { background: var(--bad); border-color: var(--bad); color: #fff; }

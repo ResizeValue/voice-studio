@@ -14,7 +14,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 ORDER = ["runtime-torch-rocm", "runtime-torch-cuda", "runtime-torch-cpu", "qwen3-tts-1.7b-base", "qwen3-tts-1.7b-voicedesign", "whisper-small",
-         "kokoro-82m", "libs-kokoro", "chatterbox-en", "chatterbox-multilingual", "libs-chatterbox"]
+         "kokoro-82m", "libs-kokoro", "chatterbox-en", "chatterbox-multilingual", "libs-chatterbox", "deepfilternet3",
+         "libs-enhance"]
 INFO = {
     "runtime-torch-rocm": {"recommended": "amd-rdna4", "optional": False,
                            "license": "PyTorch BSD-3 · ROCm (AMD) · Python PSF", "description": {
@@ -49,6 +50,12 @@ INFO = {
     "libs-chatterbox": {"recommended": None, "optional": True, "description": {
         "en": "Libraries Chatterbox needs. Downloaded with a Chatterbox model.",
         "uk": "Бібліотеки для Chatterbox. Завантажуються разом із моделлю Chatterbox."}},
+    "deepfilternet3": {"recommended": "any", "optional": True, "description": {
+        "en": "Noise removal for your recordings (Studio tab): fans, hum, room noise, keyboard. Tiny and fast, on the CPU.",
+        "uk": "Шумозаглушення для ваших записів (вкладка «Студія»): вентилятор, гул, шум кімнати, клавіатура. Маленьке і швидке, на процесорі."}},
+    "libs-enhance": {"recommended": "any", "optional": True, "description": {
+        "en": "Libraries the noise removal needs. Downloaded with it.",
+        "uk": "Бібліотеки для шумозаглушення. Завантажуються разом із ним."}},
     "whisper-small": {"recommended": "any", "optional": True, "description": {
         "en": "Checks that each take says the right words and transcribes recordings for cloning.",
         "uk": "Перевіряє, що кожен дубль каже правильні слова, і розпізнає записи для клонування."}},
@@ -68,6 +75,10 @@ def main() -> None:
     parts_table = json.loads(Path(args.parts).read_text(encoding="utf-8")) if args.parts else {}
     if not args.base_url and not parts_table:
         raise SystemExit("give --base-url and/or --parts with --parts-base-url")
+    # a pack whose folder is gone (built elsewhere, uploaded, deleted) keeps the unpacked size it was published with
+    previous = {}
+    if (ROOT / "catalog.json").exists():
+        previous = {p["id"]: p for p in json.loads((ROOT / "catalog.json").read_text(encoding="utf-8")).get("packs", [])}
     entries = []
     for pack_id in ORDER + sorted(set(index) - set(ORDER)):
         if pack_id not in index:
@@ -79,7 +90,8 @@ def main() -> None:
         entry = {
             "id": pack_id, "name": item["name"], "kind": item["kind"], "version": item["version"],
             "file": item["file"], "size_bytes": item["size_bytes"],
-            "unpacked_bytes": manifest.get("size_bytes") or item["size_bytes"], "sha256": item["sha256"],
+            "unpacked_bytes": (manifest.get("size_bytes") or previous.get(pack_id, {}).get("unpacked_bytes")
+                               or item["size_bytes"]), "sha256": item["sha256"],
             "urls": [f"{base.rstrip('/')}/{item['file']}" for base in args.base_url],
             "license": manifest.get("license"), **INFO.get(pack_id, {"recommended": None, "optional": True,
                                                                     "description": {}})}

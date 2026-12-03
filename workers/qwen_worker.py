@@ -124,6 +124,8 @@ def clone(ctx, items: list, seed: int = 0, params=None, x_vector_only: bool = Fa
     """
     model = _model("base", ctx)
     start = time.monotonic()
+    # params["x_vector_only"]: the app's "accent-free" switch (studio/packs.py ACCENT_FREE)
+    x_vector_only = bool(x_vector_only or (params or {}).get("x_vector_only"))
     with torch.inference_mode():
         prompts = [_prompt(model, i["ref_audio"], i.get("ref_text", ""), x_vector_only, ctx) for i in items]
         ctx.progress(f"generating {len(items)} take(s)")
