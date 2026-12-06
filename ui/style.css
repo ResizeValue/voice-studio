@@ -159,3 +159,30 @@ label:has(> .runtimeSelect) { flex-basis: 100%; }  /* engine names are long: the
 .verdicts { display: flex; gap: 6px; flex-wrap: wrap; }
 .take textarea { min-height: 52px; }
 #recGo.recording { background: var(--bad); border-color: var(--bad); color: #fff; }
+
+/* ---- the voice chain */
+.fxpanel { margin-top: 16px; }
+.take.selected { border-color: var(--accent); }
+.take[data-rec] { cursor: pointer; }
+.fxtop { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 12px; align-items: stretch; }
+@media (max-width: 980px) { .fxtop { grid-template-columns: 1fr; } }
+.fxcurve { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.fxcurve canvas { display: block; width: 100%; height: 170px; }
+.fxmeters { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px;
+  display: flex; flex-direction: column; gap: 6px; }
+.fxmeters td.after { color: var(--accent2); }
+.fxchain { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; align-items: start; }
+.fx { background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px;
+  display: flex; flex-direction: column; gap: 7px; }
+.fx.off { opacity: .5; }
+.fx .hint { font-size: var(--fs-xs); line-height: 1.4; }
+.fxhead b { font-weight: 600; }
+.fxnum { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 9px;
+  background: var(--bg); border: 1px solid var(--line); font-size: 10px; color: var(--muted); }
+.fxparam { display: grid; grid-template-columns: 92px minmax(0, 1fr) 64px; align-items: center; gap: 8px;
+  font-size: var(--fs-s); color: var(--muted); }
+label.fxparam { flex-direction: row; }
+label.fxparam select { grid-column: 2 / 4; }
+.fxparam output { color: var(--text); text-align: right; font-variant-numeric: tabular-nums; font-size: var(--fs-s); }
+input[type=range] { height: 18px; padding: 0; border: 0; background: transparent; accent-color: var(--accent); width: 100%; }
+input[type=range]:focus { outline: none; }

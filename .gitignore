@@ -6,6 +6,7 @@ __pycache__/
 *.pyc
 # user data: voices, takes, drafts, exports; packs (downloaded separately)
 library/
+recordings/
 packs/
 cache/
 # build output

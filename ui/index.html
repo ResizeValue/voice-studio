@@ -150,10 +150,32 @@
           </div>
           <div class="hintline" id="recNoCleaner" hidden><span data-i18n="studio.noCleaner"></span> <button class="small" id="recNoCleanerGo" data-i18n="nav.models"></button></div>
           <div class="row">
-            <label><span data-i18n="studio.cleanHow"></span><select id="recCleanHow"></select></label>
             <label><span data-i18n="studio.asrLang"></span><select id="recAsrLang"></select></label>
           </div>
           <div id="recList" class="takes"></div>
+        </div>
+      </div>
+      <div class="panel fxpanel">
+        <div class="row bar">
+          <h3 class="grow" data-i18n="fx.title"></h3>
+          <label><span data-i18n="fx.recording"></span><select id="fxRec"></select></label>
+          <label><span data-i18n="fx.preset"></span><select id="fxPreset"></select></label>
+          <button class="ghost" id="fxReset" data-i18n="fx.reset"></button>
+        </div>
+        <p class="hint" data-i18n="fx.hint"></p>
+        <div class="fxtop">
+          <div class="fxcurve"><canvas id="fxCurve" width="900" height="170"></canvas></div>
+          <div class="fxmeters" id="fxMeters"></div>
+        </div>
+        <div class="fxchain" id="fxChain"></div>
+        <div class="row bar">
+          <button id="fxPlayRaw" data-i18n="fx.playRaw"></button>
+          <button id="fxPlayClean" data-i18n="fx.playClean"></button>
+          <button class="ghost" id="fxAB" data-i18n="fx.ab" data-i18n-title="fx.abTitle"></button>
+          <button class="ghost" id="fxStop">■</button>
+          <span class="grow"></span>
+          <button id="fxExport" data-i18n="fx.export"></button>
+          <button class="primary" id="fxApply" data-i18n="fx.apply"></button>
         </div>
       </div>
     </section>

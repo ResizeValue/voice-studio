@@ -1,100 +1,391 @@
-"""The "studio" chain for a spoken recording: what an engineer does to a voice track after noise removal.
+"""The studio voice chain: what a broadcast engineer puts on a spoken track, as nine switchable stages.
 
-    high-pass 75 Hz (rumble, desk thumps, mains hum's fundamental)
-    de-esser (5-10 kHz band ducked only where it pokes out of the voice)
-    compressor (3:1, threshold 10 dB under the voice, 10 ms / 150 ms)
-    loudness to about -16 LUFS for speech (the gated speech RMS is put at -19 dBFS)
-    peak limiter at -1 dBFS (look-ahead, no clipping)
+    denoise     DeepFilterNet (a worker: studio/api.py runs it; here it is only described)
+    highpass    low cut: rumble, desk thumps, mains hum's fundamental
+    gate        downward expander: the room between words sinks, the voice is untouched
+    eq          four bands: body (low shelf), mud (bell), presence (bell), air (high shelf)
+    deesser     the "s" and "sh" band ducked only where it pokes out of the voice
+    compressor  evens the voice out (soft knee, threshold relative to the voice's own level)
+    warmth      gentle tube-like saturation, 2x oversampled
+    loudness    integrated loudness to a LUFS target (ITU-R BS.1770-4 K-weighting and gating)
+    limiter     true-peak ceiling (4x oversampled detection, look-ahead)
 
-Noise removal itself is DeepFilterNet's job (workers/enhance_worker.py); this chain does not remove noise,
-it only must not pump it up. Everything here is numpy/scipy on 48 kHz mono float32.
+STAGES describes every stage and parameter for the UI (it renders them by reflection; labels live in
+ui/i18n.js as fx.<stage>.*). A chain is {stage_id: {"on": bool, param: value}}; missing values take the
+stage defaults, so old chains keep working when a parameter is added. PRESETS are full chains.
+Everything here is numpy/scipy on 48 kHz mono float32/float64 and keeps the length of the signal.
 """
 from __future__ import annotations
 
+import copy
+
 import numpy as np
-from scipy.ndimage import minimum_filter1d, uniform_filter1d
-from scipy.signal import butter, sosfilt, sosfiltfilt
+from scipy.ndimage import minimum_filter1d
+from scipy.signal import butter, lfilter, resample_poly, sosfilt, sosfreqz
 
 RATE = 48000
-TARGET_SPEECH_DBFS = -19.0
-CEILING_DBFS = -1.0
 
 
-def _envelope(x: np.ndarray, attack_ms: float, release_ms: float) -> np.ndarray:
-    """Peak-ish envelope with separate attack and release (one-pole smoothing of |x|), vectorised in blocks."""
-    level = np.abs(x).astype(np.float64)
-    # a 1 ms block maximum first keeps the per-sample loop short: the envelope is then smoothed per block
-    block = RATE // 1000
+def _p(pid, lo, hi, step, default, unit=""):
+    return {"id": pid, "min": lo, "max": hi, "step": step, "default": default, "unit": unit}
+
+
+def _choice(pid, options, default, unit=""):
+    return {"id": pid, "options": options, "default": default, "unit": unit}
+
+
+STAGES = [
+    {"id": "denoise", "on": True, "worker": True,
+     "params": [_p("reduce_db", 6, 100, 1, 100, "dB")]},
+    {"id": "highpass", "on": True,
+     "params": [_p("freq", 40, 200, 1, 80, "Hz"), _choice("slope", [12, 24], 24, "dB/oct")]},
+    {"id": "gate", "on": True,
+     "params": [_p("above_noise", 3, 30, 1, 10, "dB"), _p("range", 0, 40, 1, 12, "dB"),
+                _p("release", 30, 500, 10, 150, "ms")]},
+    {"id": "eq", "on": True,
+     "params": [_p("low_freq", 60, 300, 5, 120, "Hz"), _p("low_gain", -12, 12, 0.5, 1.5, "dB"),
+                _p("mud_freq", 150, 800, 10, 300, "Hz"), _p("mud_gain", -12, 12, 0.5, -3, "dB"),
+                _p("presence_freq", 1500, 8000, 100, 4000, "Hz"), _p("presence_gain", -12, 12, 0.5, 2.5, "dB"),
+                _p("air_freq", 6000, 16000, 250, 10000, "Hz"), _p("air_gain", -12, 12, 0.5, 2, "dB")]},
+    {"id": "deesser", "on": True,
+     "params": [_p("freq", 4000, 9000, 100, 6500, "Hz"), _p("amount", 0, 12, 0.5, 6, "dB")]},
+    {"id": "compressor", "on": True,
+     "params": [_p("threshold", 0, 24, 1, 10, "dB"), _p("ratio", 1.5, 8, 0.5, 3, ":1"),
+                _p("attack", 1, 50, 1, 8, "ms"), _p("release", 30, 500, 10, 150, "ms")]},
+    {"id": "warmth", "on": True,
+     "params": [_p("drive", 0, 100, 1, 15, "%")]},
+    {"id": "loudness", "on": True,
+     "params": [_choice("target", [-14, -16, -19, -23], -16, "LUFS")]},
+    {"id": "limiter", "on": True,
+     "params": [_p("ceiling", -6, -0.1, 0.1, -1, "dBTP"), _p("release", 20, 300, 10, 80, "ms")]},
+]
+ORDER = [stage["id"] for stage in STAGES]
+_BY_ID = {stage["id"]: stage for stage in STAGES}
+
+
+def default_chain() -> dict:
+    return {s["id"]: {"on": s["on"], **{p["id"]: p["default"] for p in s["params"]}} for s in STAGES}
+
+
+def _preset(changes: dict) -> dict:
+    chain = default_chain()
+    for stage, values in changes.items():
+        chain[stage].update(values)
+    return chain
+
+
+# Full chains. "youtube" is the default: a clear, present voice-over at YouTube's loudness.
+PRESETS = {
+    "natural": _preset({"gate": {"range": 8}, "eq": {"low_gain": 0, "mud_gain": -2, "presence_gain": 1.5, "air_gain": 1},
+                        "deesser": {"amount": 4}, "compressor": {"ratio": 2, "threshold": 8},
+                        "warmth": {"on": False, "drive": 0}, "loudness": {"target": -16}}),
+    "youtube": _preset({"highpass": {"freq": 85}, "gate": {"range": 15},
+                        "eq": {"low_gain": 2, "mud_gain": -3, "presence_gain": 3, "air_gain": 3},
+                        "compressor": {"ratio": 3, "threshold": 12}, "warmth": {"drive": 15},
+                        "loudness": {"target": -14}}),
+    "podcast": _preset({"gate": {"range": 12}, "eq": {"low_gain": 1.5, "mud_gain": -3, "presence_gain": 2, "air_gain": 1.5},
+                        "compressor": {"ratio": 3, "threshold": 10}, "warmth": {"drive": 10},
+                        "loudness": {"target": -16}}),
+    "radio": _preset({"highpass": {"freq": 60}, "gate": {"range": 18},
+                      "eq": {"low_freq": 100, "low_gain": 4, "mud_freq": 350, "mud_gain": -4,
+                             "presence_freq": 3000, "presence_gain": 2.5, "air_gain": 2},
+                      "deesser": {"amount": 7}, "compressor": {"ratio": 5, "threshold": 16, "attack": 5},
+                      "warmth": {"drive": 30}, "loudness": {"target": -14}, "limiter": {"ceiling": -1}}),
+}
+DEFAULT_PRESET = "youtube"
+
+
+def normalise_chain(chain: dict | None) -> dict:
+    """Fill a (possibly partial or older) chain with the defaults and clamp every value to its range."""
+    out = default_chain()
+    for stage_id, values in (chain or {}).items():
+        if stage_id not in out or not isinstance(values, dict):
+            continue
+        spec = _BY_ID[stage_id]
+        if "on" in values:
+            out[stage_id]["on"] = bool(values["on"])
+        for p in spec["params"]:
+            if p["id"] not in values:
+                continue
+            try:
+                value = float(values[p["id"]])
+            except (TypeError, ValueError):
+                continue
+            if "options" in p:
+                value = min(p["options"], key=lambda o: abs(o - value))
+            else:
+                value = min(max(value, p["min"]), p["max"])
+            out[stage_id][p["id"]] = value
+    return out
+
+
+def spec() -> dict:
+    return {"stages": copy.deepcopy(STAGES), "presets": copy.deepcopy(PRESETS), "default_preset": DEFAULT_PRESET}
+
+
+# ---------------------------------------------------------------------------------------------- helpers
+def _db(value):
+    return 20 * np.log10(np.maximum(value, 1e-9))
+
+
+def _block_env(x: np.ndarray, attack_ms: float, release_ms: float, block: int = RATE // 1000) -> np.ndarray:
+    """Envelope of |x| with separate attack and release, computed on 1 ms block maxima and interpolated back
+    to every sample (a smooth gain curve, no 1 ms steps)."""
+    level = np.abs(x)
     count = int(np.ceil(level.size / block))
-    padded = np.pad(level, (0, count * block - level.size))
-    blocks = padded.reshape(count, block).max(axis=1)
+    blocks = np.pad(level, (0, count * block - level.size)).reshape(count, block).max(axis=1)
     a = np.exp(-1.0 / max(attack_ms, 0.1))
     r = np.exp(-1.0 / max(release_ms, 0.1))
-    out = np.empty_like(blocks)
+    out = np.empty(count)
     value = 0.0
-    for i, v in enumerate(blocks):
+    for i, v in enumerate(blocks.tolist()):
         coef = a if v > value else r
         value = coef * value + (1 - coef) * v
         out[i] = value
-    return np.repeat(out, block)[: level.size]
+    return _blocks_to_samples(out, level.size, block)
+
+
+def _blocks_to_samples(values: np.ndarray, size: int, block: int = RATE // 1000) -> np.ndarray:
+    centres = np.arange(values.size) * block + block / 2
+    return np.interp(np.arange(size), centres, values)
+
+
+def _frame_levels(x: np.ndarray, ms: float = 30.0) -> np.ndarray:
+    frame = int(RATE * ms / 1000)
+    count = x.size // frame
+    if count < 1:
+        return np.array([_db(np.sqrt(np.mean(np.square(x)) + 1e-18))])
+    return _db(np.sqrt(np.mean(np.square(x[: count * frame].reshape(count, frame)), axis=1)))
 
 
 def _speech_rms(x: np.ndarray) -> float:
     """RMS of the voiced part (frames within 20 dB of the loudest), not of the pauses."""
-    frame = int(RATE * 0.03)
-    count = x.size // frame
-    if count < 2:
-        return float(np.sqrt(np.mean(np.square(x)))) + 1e-9
-    levels = np.sqrt(np.mean(np.square(x[: count * frame].reshape(count, frame), dtype=np.float64), axis=1)) + 1e-9
+    levels = 10 ** (_frame_levels(x) / 20)
     loud = levels[levels > np.percentile(levels, 95) * 0.1]
-    return float(np.sqrt(np.mean(np.square(loud))))
+    return float(np.sqrt(np.mean(np.square(loud)))) + 1e-9
 
 
-def high_pass(x: np.ndarray, hz: float = 75.0) -> np.ndarray:
-    return sosfiltfilt(butter(2, hz, btype="highpass", fs=RATE, output="sos"), x)
+def _noise_floor_db(x: np.ndarray) -> float:
+    return float(np.percentile(_frame_levels(x), 10))
 
 
-def de_ess(x: np.ndarray, amount_db: float = 6.0) -> np.ndarray:
-    """Duck the sibilance band where it is louder than a speech-relative threshold, by up to amount_db."""
-    band = sosfilt(butter(2, [5000, 10000], btype="bandpass", fs=RATE, output="sos"), x)
-    band_env = _envelope(band, 1.0, 60.0)
-    full_env = _envelope(x, 5.0, 120.0)
-    # sibilance = the band carries much of the broadband energy; a normal vowel keeps it far lower
-    ratio = band_env / (full_env + 1e-9)
+# RBJ audio-EQ cookbook biquads, as one sos row each
+def _row(b, a):
+    b, a = np.asarray(b, float), np.asarray(a, float)
+    return np.concatenate([b / a[0], a / a[0]])
+
+
+def _bell(freq, gain_db, q):
+    A, w = 10 ** (gain_db / 40), 2 * np.pi * freq / RATE
+    alpha = np.sin(w) / (2 * q)
+    return _row([1 + alpha * A, -2 * np.cos(w), 1 - alpha * A], [1 + alpha / A, -2 * np.cos(w), 1 - alpha / A])
+
+
+def _shelf(freq, gain_db, high: bool):
+    A, w = 10 ** (gain_db / 40), 2 * np.pi * freq / RATE
+    cos, alpha = np.cos(w), np.sin(w) / 2 * np.sqrt(2)  # shelf slope S = 1
+    root = 2 * np.sqrt(A) * alpha
+    if high:
+        b = [A * ((A + 1) + (A - 1) * cos + root), -2 * A * ((A - 1) + (A + 1) * cos), A * ((A + 1) + (A - 1) * cos - root)]
+        a = [(A + 1) - (A - 1) * cos + root, 2 * ((A - 1) - (A + 1) * cos), (A + 1) - (A - 1) * cos - root]
+    else:
+        b = [A * ((A + 1) - (A - 1) * cos + root), 2 * A * ((A - 1) - (A + 1) * cos), A * ((A + 1) - (A - 1) * cos - root)]
+        a = [(A + 1) + (A - 1) * cos + root, -2 * ((A - 1) + (A + 1) * cos), (A + 1) + (A - 1) * cos - root]
+    return _row(b, a)
+
+
+def _highpass_sos(s: dict) -> np.ndarray:
+    return butter(int(s["slope"]) // 6, s["freq"], btype="highpass", fs=RATE, output="sos")
+
+
+def _eq_sos(s: dict) -> np.ndarray | None:
+    rows = []
+    if abs(s["low_gain"]) > 0.01:
+        rows.append(_shelf(s["low_freq"], s["low_gain"], high=False))
+    if abs(s["mud_gain"]) > 0.01:
+        rows.append(_bell(s["mud_freq"], s["mud_gain"], 1.2))
+    if abs(s["presence_gain"]) > 0.01:
+        rows.append(_bell(s["presence_freq"], s["presence_gain"], 1.0))
+    if abs(s["air_gain"]) > 0.01:
+        rows.append(_shelf(s["air_freq"], s["air_gain"], high=True))
+    return np.array(rows) if rows else None
+
+
+# ---------------------------------------------------------------------------------------------- stages
+def high_pass(x, s):
+    return sosfilt(_highpass_sos(s), x)
+
+
+def gate(x, s):
+    """Downward expander (1:3 below the threshold, at most `range` dB down). The threshold sits `above_noise` dB
+    over the room's own level, so it follows the recording instead of a fixed number."""
+    if s["range"] <= 0:
+        return x
+    block = RATE // 1000
+    threshold = _noise_floor_db(x) + s["above_noise"]
+    level = np.abs(x)
+    count = int(np.ceil(level.size / block))
+    blocks = np.sqrt(np.mean(np.square(np.pad(level, (0, count * block - level.size)).reshape(count, block)), axis=1))
+    env_db = _db(blocks * np.sqrt(2))
+    target = -np.minimum(s["range"], np.maximum(threshold - env_db, 0.0) * 2.0)
+    # opening is fast (1 ms), closing waits 40 ms (hold) and then follows the release
+    hold_blocks, attack, release = 40, np.exp(-1.0 / 2.0), np.exp(-1.0 / max(s["release"], 1.0))
+    out = np.empty(count)
+    gain, held = 0.0, 0
+    for i, want in enumerate(target.tolist()):
+        if want >= gain:
+            gain, held = attack * gain + (1 - attack) * want, hold_blocks
+        elif held > 0:
+            held -= 1
+        else:
+            gain = release * gain + (1 - release) * want
+        out[i] = gain
+    return x * 10 ** (_blocks_to_samples(out, x.size, block) / 20)
+
+
+def equalise(x, s):
+    sos = _eq_sos(s)
+    return x if sos is None else sosfilt(sos, x)
+
+
+def de_ess(x, s):
+    """Duck the sibilance band where it carries much of the broadband energy, by up to `amount` dB."""
+    if s["amount"] <= 0:
+        return x
+    lo, hi = s["freq"] / 1.45, min(s["freq"] * 1.6, RATE / 2 * 0.95)
+    band = sosfilt(butter(2, [lo, hi], btype="bandpass", fs=RATE, output="sos"), x)
+    ratio = _block_env(band, 1.0, 60.0) / (_block_env(x, 5.0, 120.0) + 1e-9)
     excess = np.clip((ratio - 0.35) / 0.35, 0.0, 1.0)
-    gain = 1.0 - (1.0 - 10 ** (-amount_db / 20)) * excess
+    gain = 1.0 - (1.0 - 10 ** (-s["amount"] / 20)) * excess
     return x - band * (1.0 - gain)
 
 
-def compress(x: np.ndarray, ratio: float = 3.0, below_speech_db: float = 10.0) -> np.ndarray:
-    threshold = 20 * np.log10(_speech_rms(x) * np.sqrt(2)) - below_speech_db
-    env_db = 20 * np.log10(_envelope(x, 10.0, 150.0) + 1e-9)
-    over = np.maximum(env_db - threshold, 0.0)
-    gain_db = -over * (1.0 - 1.0 / ratio)
+def compress(x, s):
+    """Soft-knee (6 dB) compressor; threshold = `threshold` dB under the voice's own peak level."""
+    threshold = _db(_speech_rms(x) * np.sqrt(2)) - s["threshold"]
+    env_db = _db(_block_env(x, s["attack"], s["release"]))
+    over, knee = env_db - threshold, 6.0
+    slope = 1.0 - 1.0 / s["ratio"]
+    gain_db = np.where(over <= -knee / 2, 0.0,
+                       np.where(over >= knee / 2, -slope * over, -slope * (over + knee / 2) ** 2 / (2 * knee)))
     return x * 10 ** (gain_db / 20)
 
 
-def normalise(x: np.ndarray, speech_dbfs: float = TARGET_SPEECH_DBFS) -> np.ndarray:
-    return x * (10 ** (speech_dbfs / 20) / _speech_rms(x))
+def warmth(x, s):
+    """Tube-like saturation: an asymmetric tanh (even harmonics) at 2x the rate, the voice put at -12 dBFS
+    first so `drive` means the same on every recording. drive 0 is transparent."""
+    drive = s["drive"] / 100.0
+    if drive <= 0:
+        return x
+    k, bias = 0.05 + drive * 3.0, 0.15 * drive
+    scale = 0.25 / _speech_rms(x)
+    up = resample_poly(x * scale, 2, 1)
+    shaped = (np.tanh(k * (up + bias)) - np.tanh(k * bias)) / (k * (1 - np.tanh(k * bias) ** 2))
+    y = resample_poly(shaped, 1, 2)[: x.size] / scale
+    return sosfilt(butter(1, 20, btype="highpass", fs=RATE, output="sos"), y)  # the bias leaves a little DC
 
 
-def limit(x: np.ndarray, ceiling_dbfs: float = CEILING_DBFS, lookahead_ms: float = 5.0) -> np.ndarray:
-    ceiling = 10 ** (ceiling_dbfs / 20)
-    need = np.minimum(1.0, ceiling / (np.abs(x) + 1e-12))
-    width = max(1, int(RATE * lookahead_ms / 1000))
-    gain = minimum_filter1d(need, size=2 * width + 1, mode="nearest")
-    gain = uniform_filter1d(gain, size=width, mode="nearest")
-    gain = np.minimum(gain, need)  # the smoothing must never let a peak through
-    return x * gain
+# ITU-R BS.1770-4 K-weighting at 48 kHz
+_K_SHELF = ([1.53512485958697, -2.69169618940638, 1.19839281085285], [1.0, -1.69065929318241, 0.73248077421585])
+_K_HIGHPASS = ([1.0, -2.0, 1.0], [1.0, -1.99004745483398, 0.99007225036621])
+
+
+def integrated_lufs(x: np.ndarray) -> float:
+    y = lfilter(*_K_HIGHPASS, lfilter(*_K_SHELF, x))
+    block, step = int(0.4 * RATE), int(0.1 * RATE)
+    if y.size < block:
+        return float(-0.691 + 10 * np.log10(np.mean(np.square(y)) + 1e-12))
+    starts = np.arange(0, y.size - block + 1, step)
+    squares = np.square(y)
+    cumulative = np.concatenate([[0.0], np.cumsum(squares)])
+    z = (cumulative[starts + block] - cumulative[starts]) / block
+    loud = z[-0.691 + 10 * np.log10(z + 1e-12) > -70]
+    if loud.size == 0:
+        return -70.0
+    relative = -0.691 + 10 * np.log10(np.mean(loud)) - 10
+    gated = loud[-0.691 + 10 * np.log10(loud + 1e-12) > relative]
+    return float(-0.691 + 10 * np.log10(np.mean(gated if gated.size else loud)))
+
+
+def true_peak_db(x: np.ndarray) -> float:
+    return float(_db(np.max(np.abs(resample_poly(x, 4, 1))) if x.size else 0.0))
+
+
+def limit(x, s):
+    """True-peak limiter: the gain each sample needs (from 4x oversampled peaks), held over a 5 ms look-ahead,
+    recovering with `release`, and never above what the sample itself needs."""
+    ceiling = 10 ** (s["ceiling"] / 20)
+    up = np.abs(resample_poly(x, 4, 1))[: x.size * 4]
+    up = np.pad(up, (0, x.size * 4 - up.size), mode="edge") if up.size < x.size * 4 else up
+    need = np.minimum(1.0, ceiling / (up.reshape(x.size, 4).max(axis=1) + 1e-12))
+    look = int(RATE * 0.005)
+    held = minimum_filter1d(need, size=2 * look + 1, mode="nearest")
+    block = RATE // 1000
+    count = int(np.ceil(held.size / block))
+    blocks = np.pad(held, (0, count * block - held.size), constant_values=1.0).reshape(count, block).min(axis=1)
+    release = np.exp(-1.0 / max(s["release"], 1.0))
+    out = np.empty(count)
+    gain = 1.0
+    for i, want in enumerate(blocks.tolist()):
+        gain = want if want < gain else release * gain + (1 - release) * want
+        out[i] = gain
+    return x * np.minimum(_blocks_to_samples(out, x.size, block), need)
+
+
+_STAGE_FN = {"highpass": high_pass, "gate": gate, "eq": equalise, "deesser": de_ess, "compressor": compress,
+             "warmth": warmth}
+
+
+def process(x: np.ndarray, chain: dict | None = None, progress=None) -> np.ndarray:
+    """Run every enabled stage after noise removal (which the caller does through the worker)."""
+    chain = normalise_chain(chain if chain is not None else PRESETS[DEFAULT_PRESET])
+    if x.size < RATE // 10:
+        return x.astype(np.float32)
+    y = x.astype(np.float64)
+    for stage_id in ORDER:
+        s = chain[stage_id]
+        if stage_id == "denoise" or not s["on"]:
+            continue
+        if progress:
+            progress(stage_id)
+        if stage_id in _STAGE_FN:
+            y = _STAGE_FN[stage_id](y, s)
+        elif stage_id == "loudness":
+            y = y * 10 ** ((s["target"] - integrated_lufs(y)) / 20)
+        elif stage_id == "limiter":
+            y = limit(y, s)
+            for _ in range(3 if chain["loudness"]["on"] else 0):  # the limiter takes a little loudness back
+                miss = chain["loudness"]["target"] - integrated_lufs(y)
+                if abs(miss) <= 0.2:
+                    break
+                y = limit(y * 10 ** (miss / 20), s)
+    if not chain["limiter"]["on"]:
+        y = np.clip(y, -1.0, 1.0)
+    return y.astype(np.float32)
+
+
+def measure(x: np.ndarray) -> dict:
+    """What the Studio tab shows before and after: loudness, true peak, the room and the voice."""
+    if x.size < RATE // 10:
+        return {}
+    x = x.astype(np.float64)
+    return {"lufs": round(integrated_lufs(x), 1), "true_peak": round(true_peak_db(x), 1),
+            "noise_db": round(_noise_floor_db(x), 1), "speech_db": round(float(_db(_speech_rms(x))), 1)}
+
+
+def curve(chain: dict | None, points: int = 160) -> dict:
+    """The frequency response of the low cut + EQ (what the UI draws), in dB at log-spaced frequencies."""
+    chain = normalise_chain(chain)
+    freqs = np.geomspace(20, 20000, points)
+    total = np.zeros(points)
+    if chain["highpass"]["on"]:
+        total += _db(np.abs(sosfreqz(_highpass_sos(chain["highpass"]), worN=freqs, fs=RATE)[1]))
+    sos = _eq_sos(chain["eq"]) if chain["eq"]["on"] else None
+    if sos is not None:
+        total += _db(np.abs(sosfreqz(sos, worN=freqs, fs=RATE)[1]))
+    return {"freqs": [round(float(f), 1) for f in freqs], "db": [round(float(v), 2) for v in np.maximum(total, -48)]}
 
 
 def studio(x: np.ndarray) -> np.ndarray:
-    """The whole chain; input and output 48 kHz mono float32."""
-    if x.size < RATE // 10:
-        return x.astype(np.float32)
-    y = high_pass(x.astype(np.float64))
-    y = de_ess(y)
-    y = compress(y)
-    y = normalise(y)
-    y = limit(y)
-    return y.astype(np.float32)
+    """The default chain (kept for callers of the 0.6 API)."""
+    return process(x, PRESETS[DEFAULT_PRESET])

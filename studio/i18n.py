@@ -34,9 +34,12 @@ STRINGS = {
         "preset.radio_hard": "Radio (hard)",
         "preset.radio_distressed": "Radio (distressed)",
         "rec_no_signal": "The microphone gave no sound. Is it muted (its own mute button)? Check the device and Windows Settings > Privacy > Microphone (allow desktop apps).",
-        "job_clean": "Studio clean-up: {name}",
+        "job_clean": "Studio processing: {name}",
         "p_denoise": "removing noise",
         "p_studio": "studio processing",
+        "p_stage": "studio processing: {stage}",
+        "fx_highpass": "low cut", "fx_gate": "gate", "fx_eq": "equaliser", "fx_deesser": "de-esser",
+        "fx_compressor": "compressor", "fx_warmth": "warmth", "fx_loudness": "loudness", "fx_limiter": "limiter",
     },
     "uk": {
         "consent": "Підтвердіть, що маєте право клонувати цей голос.",
@@ -66,9 +69,12 @@ STRINGS = {
         "preset.radio_hard": "Радіо (жорстке)",
         "preset.radio_distressed": "Радіо (перебої)",
         "rec_no_signal": "Мікрофон не дав звуку. Може, він вимкнений кнопкою на ньому? Перевірте пристрій і Параметри Windows > Конфіденційність > Мікрофон (дозвольте класичним програмам).",
-        "job_clean": "Студійне очищення: {name}",
+        "job_clean": "Студійна обробка: {name}",
         "p_denoise": "прибираю шум",
         "p_studio": "студійна обробка",
+        "p_stage": "студійна обробка: {stage}",
+        "fx_highpass": "зріз низів", "fx_gate": "гейт", "fx_eq": "еквалайзер", "fx_deesser": "де-есер",
+        "fx_compressor": "компресор", "fx_warmth": "теплота", "fx_loudness": "гучність", "fx_limiter": "лімітер",
     },
 }
 LANGUAGES = {"en": "English", "uk": "Українська"}

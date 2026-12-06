@@ -1,6 +1,6 @@
 # Voice Studio - plan
 
-Status (2026-12-03): 0.6.0 is current (Studio tab, accent-free cloning); three engines (Qwen3-TTS, Kokoro, Chatterbox) on the CPU, an AMD RX 9000
+Status (2026-12-06): 0.7.0 is current (the voice chain on the Studio tab); three engines (Qwen3-TTS, Kokoro, Chatterbox) on the CPU, an AMD RX 9000
 or an NVIDIA GPU, packs downloaded and updated from inside the app, self-update.
 0.3.0 downloaded packs itself. The Models tab reads `catalog.json` (GitHub raw, with
 the bundled copy as the offline fallback), recommends a runtime for the GPU it finds, and downloads, joins,
@@ -56,6 +56,19 @@ matched, and the downloaded CPU runtime runs.
   fan noise -25 -> -74 dBFS after clean-up, Whisper text from a recording, Qwen accent-free take scores 1.0.
   NOT verified: Alex's own voice through the accent-free path (needs his ears), recording in the frozen app
   by a person.
+- 0.7.0 (2026-12-06): the voice chain. `studio/voicefx.py` became nine described stages (`STAGES`: id, params
+  with range/step/default/unit; the UI draws them by reflection, labels `fx.<stage>.*` in `ui/i18n.js`) and full
+  `PRESETS` (natural, youtube = default, podcast, radio). DSP: Butterworth low cut (12/24 dB/oct), a downward
+  expander whose threshold sits over the measured room level, RBJ shelves and bells, the split-band de-esser,
+  a soft-knee compressor relative to the voice level, an asymmetric tanh at 2x the rate, BS.1770-4 integrated
+  loudness (checked: a 0 dBFS 997 Hz sine reads -3.01 LUFS), a 4x-oversampled true-peak limiter with up to three
+  loudness correction passes. Noise removal is cached per strength as `denoised-<dB>.wav`, so a slider change
+  re-runs in about 1 s. The chain the user had last is kept in settings (`studio_chain`, `studio_preset`).
+  New API: `fx_spec`, `fx_curve`, `fx_remember`, `recording_clean(rec_id, chain, preset)`, `recording_export`.
+  Verified head-less on two real 15-33 s microphone takes: every preset lands on its LUFS target within
+  0.3 LU at -1.0 dBTP, lengths unchanged, no NaN; the Api path (denoise + chain) 9.9 s cold and 1.2 s warm;
+  Whisper hears the processed take word for word as it hears the original. NOT verified: how it sounds to a
+  person (Alex's ears), the Save-as dialog in the frozen app.
 
 ## Next
 

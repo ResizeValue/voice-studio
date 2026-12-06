@@ -16,8 +16,13 @@ Everything runs offline on your own PC: on the CPU, on an AMD Radeon RX 9000 or 
 - **Post-processing**: clean (48 kHz, normalised) and two military-radio treatments.
 - **Word check**: Whisper hears each take and scores it against the text, so a garbled take stands out.
 - **Studio**: record your own voice in the app (microphone check with voice and room levels, texts to read
-  for a voice sample), open any voice track, clean it up (DeepFilterNet noise removal, then de-rumble,
-  de-ess, compression and loudness to about -16 LUFS), get its text from Whisper, and turn it into a voice.
+  for a voice sample), open any voice track, get its text from Whisper, and turn it into a voice.
+- **Voice chain**: the processing a sound engineer puts on a voice-over, as nine stages you switch on and off
+  and tune with sliders: AI noise removal (DeepFilterNet), low cut, gate, four-band EQ (with its curve drawn),
+  de-esser, compressor, tube warmth, loudness to a LUFS target (ITU-R BS.1770: -14 for YouTube, -16 for
+  podcasts) and a true-peak limiter. Presets (Natural, YouTube voice-over, Podcast, Radio), loudness and peak
+  measured before and after, A/B at the same moment, and "Save as" for the finished WAV. The original take is
+  never changed.
 - **Accent-free speech**: an option that takes only the timbre of a cloned voice, not its pronunciation
   (Qwen: speaker embedding only; Chatterbox: `cfg_weight` 0). Write or dictate a script in English and hear it
   in your own voice without your accent; the voice is a little less like you than a full clone.

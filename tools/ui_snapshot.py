@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 EDGE = Path(r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe")
-TABS = ["speak", "voices", "create", "batch", "models"]
+TABS = ["speak", "voices", "create", "studio", "batch", "models"]
 MOCK_JS = r"""
 (function () {
   const params = new URLSearchParams(location.search);
@@ -31,6 +31,7 @@ MOCK_JS = r"""
     batches: () => data.batches, catalog: () => data.catalog, update_status: () => data.update,
     update_check: () => data.update, jobs: () => data.jobs, set_ui_language: (l) => ({ ...data.state, ui_language: l }),
     rec_devices: () => data.rec_devices, reading_texts: () => data.reading, recordings: () => data.recordings,
+    fx_spec: () => data.fx, fx_curve: () => data.fx_curve, fx_remember: () => null,
   };
   window.pywebview = { api: new Proxy({}, { get: (_, name) => async (...args) => (answers[name] ? answers[name](...args) : null) }) };
   window.addEventListener("load", () => {
@@ -63,7 +64,8 @@ def snapshot_data() -> dict:
             "batches": api.batches(), "catalog": api.catalog(),
             "update": {**api.update_status(), "state": "ready", "info": {"latest": "9.9.9"}}, "jobs": [],
             "rec_devices": api.rec_devices(), "reading": api.reading_texts(),
-            "recordings": api.recordings() or SAMPLE_RECORDINGS}
+            "recordings": api.recordings() or SAMPLE_RECORDINGS, "fx": api.fx_spec(),
+            "fx_curve": api.fx_curve(api.fx_spec()["chain"])}
     api._pool.stop_all()
     return data
 

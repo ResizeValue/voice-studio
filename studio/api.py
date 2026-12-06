@@ -357,31 +357,67 @@ class Api:
     def recording_delete(self, rec_id: str) -> None:
         self._recordings.delete(rec_id)
 
-    def recording_clean(self, rec_id: str, keep_room_db=None) -> dict:
-        """Noise removal (DeepFilterNet, when its packs are installed) and then the studio chain -> clean.wav.
-        keep_room_db: how much of the room to leave (dB of attenuation limit); None removes all of it."""
+    def fx_spec(self) -> dict:
+        """The voice chain for the Studio tab: stages, presets, and the chain the user had last."""
+        out = voicefx.spec()
+        out["chain"] = voicefx.normalise_chain(self._settings.get("studio_chain") or out["presets"][out["default_preset"]])
+        out["preset"] = self._settings.get("studio_preset", out["default_preset"])
+        return out
+
+    def fx_curve(self, chain: dict) -> dict:
+        return voicefx.curve(chain)
+
+    def fx_remember(self, chain: dict, preset: str) -> None:
+        self._settings = settings_module.save({"studio_chain": voicefx.normalise_chain(chain), "studio_preset": preset})
+
+    def recording_clean(self, rec_id: str, chain: dict | None = None, preset: str = "") -> dict:
+        """The voice chain on a recording -> clean.wav. Noise removal (DeepFilterNet, when installed) runs first
+        and is kept as denoised-<dB>.wav, so turning the other knobs re-runs only the fast numpy stages."""
         item = self._recordings.get(rec_id)
+        chain = voicefx.normalise_chain(chain if chain is not None else self.fx_spec()["chain"])
+        self.fx_remember(chain, preset or "custom")
 
         def run(job):
             folder = Path(item["folder"])
             source, denoised = item["path"], False
-            if "enhance" in self._engines:
-                job.report(self._t("p_denoise"))
-                target = folder / "denoised.wav"
-                params = {"atten_lim_db": float(keep_room_db) if keep_room_db not in (None, "", 0, "0") else None}
-                self._pool.get("enhance").call("enhance", {"items": [{"in": source, "out": str(target)}],
-                                                           "params": params}, on_progress=job.report)
+            if chain["denoise"]["on"] and "enhance" in self._engines:
+                reduce_db = chain["denoise"]["reduce_db"]
+                target = folder / f"denoised-{int(reduce_db)}.wav"
+                if not target.exists() or target.stat().st_mtime < Path(item["path"]).stat().st_mtime:
+                    job.report(self._t("p_denoise"))
+                    params = {"atten_lim_db": None if reduce_db >= 100 else float(reduce_db)}
+                    self._pool.get("enhance").call("enhance", {"items": [{"in": source, "out": str(target)}],
+                                                               "params": params}, on_progress=job.report)
+                    for old in folder.glob("denoised-*.wav"):
+                        if old != target:
+                            old.unlink(missing_ok=True)
                 source, denoised = str(target), True
             job.check()
             job.report(self._t("p_studio"))
-            wave = voicefx.studio(recorder.load(source))
+            raw = recorder.load(item["path"])
+            wave = voicefx.process(recorder.load(source), chain,
+                                   progress=lambda stage: job.report(self._t("p_stage", stage=self._t("fx_" + stage))))
             recorder.write(folder / "clean.wav", wave)
-            if denoised:
-                Path(source).unlink(missing_ok=True)
-            return self._recordings.update(rec_id, {"clean": {"denoised": denoised, "keep_room_db": keep_room_db,
-                                                              "created": time.strftime("%Y-%m-%d %H:%M:%S"),
-                                                              "analysis": recorder.analyse(wave)}})
+            return self._recordings.update(rec_id, {"clean": {
+                "denoised": denoised, "chain": chain, "preset": preset or "custom",
+                "created": time.strftime("%Y-%m-%d %H:%M:%S"), "analysis": recorder.analyse(wave),
+                "before": voicefx.measure(raw), "after": voicefx.measure(wave)}})
         return self._jobs.submit("clean", self._t("job_clean", name=item.get("name", "")), run)
+
+    def recording_export(self, rec_id: str) -> str | None:
+        """Save the processed recording (or the original, when there is none) where the user picks."""
+        item = self._recordings.get(rec_id)
+        source = item["clean_path"] or item["path"]
+        suffix = "" if not item["clean_path"] else " (studio)"
+        picked = self._window.create_file_dialog(webview.FileDialog.SAVE, save_filename=f"{item['name']}{suffix}.wav",
+                                                 file_types=("WAV (*.wav)",))
+        if not picked:
+            return None
+        target = Path(picked if isinstance(picked, str) else picked[0])
+        if target.suffix.lower() != ".wav":
+            target = target.with_suffix(".wav")
+        shutil.copyfile(source, target)
+        return str(target)
 
     def recording_transcribe(self, rec_id: str, language: str = "Auto") -> dict:
         item = self._recordings.get(rec_id)

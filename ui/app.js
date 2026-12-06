@@ -255,7 +255,7 @@ async function refreshDrafts() {
   const box = $("draftList");
   box.innerHTML = list.length ? "" : `<div class="muted">${esc(t("design.none"))}</div>`;
   for (const d of list) {
-    const node = el(`<div class="take">
+    const node = el(`<div class="take${r.id === FX.rec ? " selected" : ""}" data-rec="${esc(r.id)}">
       <div class="top"><button class="small primary" data-play>▶</button>
         <span class="meta grow">seed ${d.seed}${d.batch_size > 1 ? " #" + (d.batch_position + 1) : ""} · ${d.duration} ${t("voices.sec")} · ${esc(d.language)}</span>
         <button class="small ghost danger" data-drop>✕</button></div>
@@ -330,12 +330,13 @@ async function refreshStudio() {
     const was = $("recDevice").value;
     fillSelect($("recDevice"), devices.map((d) => [String(d.id), d.name]), was || undefined);
   }
-  fillSelect($("recCleanHow"), [["all", t("studio.cleanAll")], ["room", t("studio.cleanRoom")]], $("recCleanHow").value || "all");
   fillSelect($("recAsrLang"), [["Auto", t("studio.auto")], ["English", "English"], ["Ukrainian", "Українська"], ["Russian", "Русский"]],
     $("recAsrLang").value || "Auto");
   $("recNoCleaner").hidden = !!S.state.enhance;
   showReading();
-  renderRecordings(await call("recordings"));
+  const items = await call("recordings");
+  renderRecordings(items);
+  await renderFx(items);
 }
 function renderRecordings(items) {
   const box = $("recList");
@@ -343,7 +344,7 @@ function renderRecordings(items) {
   for (const r of items) {
     const a = r.analysis || {}, c = r.clean;
     const origin = t(r.origin === "file" ? "studio.fromFile" : "studio.fromMic");
-    const node = el(`<div class="take">
+    const node = el(`<div class="take${r.id === FX.rec ? " selected" : ""}" data-rec="${esc(r.id)}">
       <div class="top"><b class="grow">${esc(r.name)}</b>
         <span class="meta">${a.duration ?? "?"} ${t("voices.sec")} · ${esc(origin)} · ${esc(r.created)}</span>
         <button class="small ghost danger" data-del>✕</button></div>
@@ -351,7 +352,7 @@ function renderRecordings(items) {
       <div class="row bar"><button class="small" data-play>${esc(t("studio.original"))}</button>
         ${r.clean_path ? `<button class="small primary" data-play-clean>${esc(t("studio.cleaned"))}</button>` : ""}
         <button class="small" data-clean>${esc(t("studio.clean"))}</button>
-        ${c ? `<span class="meta">${esc(t("studio.cleanDone", { how: t(c.denoised ? "studio.denoised" : "studio.chainOnly") }))}</span>` : ""}</div>
+        ${c ? `<span class="meta">${esc(t("studio.cleanDone", { how: fxPresetName(c.preset) }))}${c.after && c.after.lufs !== undefined ? ` · ${c.after.lufs} LUFS` : ""}</span>` : ""}</div>
       <textarea rows="2" data-text placeholder="${esc(t("studio.textPh"))}">${esc(r.text || "")}</textarea>
       <div class="row bar">
         <button class="small" data-asr ${S.state.asr ? "" : "disabled"}>${esc(t("studio.transcribe"))}</button>
@@ -365,9 +366,8 @@ function renderRecordings(items) {
     node.querySelector("[data-del]").onclick = async () => {
       if (await confirmBox(t("studio.confirmDelete", { name: r.name }))) { await call("recording_delete", r.id); refreshStudio(); }
     };
-    node.querySelector("[data-clean]").onclick = async () => {
-      watch(await call("recording_clean", r.id, $("recCleanHow").value === "room" ? 12 : null), null, () => refreshStudio());
-    };
+    node.querySelector("[data-clean]").onclick = () => { fxSelect(r.id); fxApply(); };
+    node.addEventListener("click", (e) => { if (!e.target.closest("button, textarea, input, select")) fxSelect(r.id); });
     const text = node.querySelector("[data-text]");
     text.onchange = () => call("recording_update", r.id, { text: text.value });
     node.querySelector("[data-asr]").onclick = async () => {
@@ -395,6 +395,147 @@ function renderRecordings(items) {
     box.appendChild(node);
   }
 }
+// ---- the voice chain (studio/voicefx.py describes the stages; labels are fx.<stage>.* in i18n.js)
+const FX = { spec: null, chain: null, preset: "", rec: "", items: [], curveTimer: null, saveTimer: null };
+function fxPresetName(id) { return t("fx.preset." + (id || "custom")); }
+function fxUnit(unit) { const k = "unit." + unit, v = t(k); return v === k ? unit : v; }
+function fxFormat(p, v) {
+  const n = Number(v), digits = p.step && p.step < 1 ? 1 : 0;
+  if (p.unit === ":1") return `${n.toFixed(digits)}:1`;
+  return `${n > 0 && /gain/.test(p.id) ? "+" : ""}${n.toFixed(digits)} ${fxUnit(p.unit)}`;
+}
+async function renderFx(items) {
+  if (!FX.spec) {
+    FX.spec = await call("fx_spec");
+    FX.chain = FX.spec.chain; FX.preset = FX.spec.preset;
+  }
+  FX.items = items;
+  if (!items.some((r) => r.id === FX.rec)) FX.rec = items.length ? items[0].id : "";
+  fillSelect($("fxRec"), items.map((r) => [r.id, r.name]), FX.rec);
+  const presets = Object.keys(FX.spec.presets).map((id) => [id, fxPresetName(id)]);
+  if (FX.preset === "custom" || !FX.spec.presets[FX.preset]) presets.push(["custom", fxPresetName("custom")]);
+  fillSelect($("fxPreset"), presets, FX.preset);
+  renderFxChain();
+  fxMeters();
+  fxCurve();
+  const has = !!FX.rec, rec = items.find((r) => r.id === FX.rec);
+  $("fxApply").disabled = !has; $("fxPlayRaw").disabled = !has; $("fxExport").disabled = !has;
+  $("fxPlayClean").disabled = !(rec && rec.clean_path); $("fxAB").disabled = !(rec && rec.clean_path);
+}
+function renderFxChain() {
+  const box = $("fxChain");
+  box.innerHTML = "";
+  FX.spec.stages.forEach((stage, index) => {
+    const s = FX.chain[stage.id], missing = stage.id === "denoise" && !S.state.enhance;
+    const node = el(`<div class="fx${s.on && !missing ? "" : " off"}">
+      <label class="inline fxhead"><input type="checkbox" ${s.on && !missing ? "checked" : ""} ${missing ? "disabled" : ""}>
+        <span class="fxnum">${index + 1}</span><b>${esc(t(`fx.${stage.id}.name`))}</b></label>
+      <div class="hint">${esc(t(missing ? "studio.noCleaner" : `fx.${stage.id}.hint`))}</div>
+    </div>`);
+    node.querySelector("input[type=checkbox]").onchange = (e) => { s.on = e.target.checked; node.classList.toggle("off", !s.on); fxChanged(); };
+    for (const p of stage.params) {
+      const label = t(`fx.${stage.id}.${p.id}`);
+      if (p.options) {
+        const row = el(`<label class="fxparam"><span>${esc(label)}</span><select class="small"></select></label>`);
+        const sel = row.querySelector("select");
+        fillSelect(sel, p.options.map((o) => [String(o), t(`fx.${stage.id}.${p.id}.${o}`) !== `fx.${stage.id}.${p.id}.${o}` ? t(`fx.${stage.id}.${p.id}.${o}`) : `${o} ${fxUnit(p.unit)}`]), String(s[p.id]));
+        sel.onchange = () => { s[p.id] = Number(sel.value); fxChanged(); };
+        node.appendChild(row);
+      } else {
+        const row = el(`<div class="fxparam"><span>${esc(label)}</span>
+          <input type="range" min="${p.min}" max="${p.max}" step="${p.step}" value="${s[p.id]}"><output></output></div>`);
+        const range = row.querySelector("input"), out = row.querySelector("output");
+        const show = () => (out.textContent = stage.id === "denoise" && Number(range.value) >= 100 ? t("fx.denoise.all") : fxFormat(p, range.value));
+        show();
+        range.oninput = () => { s[p.id] = Number(range.value); show(); fxChanged(true); };
+        range.ondblclick = () => { range.value = p.default; s[p.id] = p.default; show(); fxChanged(); };
+        node.appendChild(row);
+      }
+    }
+    box.appendChild(node);
+  });
+}
+function fxChanged(dragging) {
+  if (FX.preset !== "custom") {
+    FX.preset = "custom";
+    if (![...$("fxPreset").options].some((o) => o.value === "custom")) $("fxPreset").appendChild(el(`<option value="custom">${esc(fxPresetName("custom"))}</option>`));
+    $("fxPreset").value = "custom";
+  }
+  clearTimeout(FX.curveTimer); FX.curveTimer = setTimeout(fxCurve, dragging ? 40 : 0);
+  clearTimeout(FX.saveTimer); FX.saveTimer = setTimeout(() => api.fx_remember(FX.chain, FX.preset), 600);
+}
+function fxSelect(id) {
+  FX.rec = id; $("fxRec").value = id;
+  document.querySelectorAll("#recList .take").forEach((n) => n.classList.toggle("selected", n.dataset.rec === id));
+  const rec = FX.items.find((r) => r.id === id);
+  $("fxPlayClean").disabled = !(rec && rec.clean_path); $("fxAB").disabled = !(rec && rec.clean_path);
+  fxMeters();
+}
+function fxMeters() {
+  const rec = FX.items.find((r) => r.id === FX.rec), c = rec && rec.clean;
+  const before = (c && c.before) || {}, after = (c && c.after) || {};
+  const row = (key, unit) => `<tr><th>${esc(t("fx.m." + key))}</th><td>${before[key] ?? "—"}${before[key] !== undefined ? " " + unit : ""}</td>
+    <td class="after">${after[key] ?? "—"}${after[key] !== undefined ? " " + unit : ""}</td></tr>`;
+  $("fxMeters").innerHTML = `<table><tr><th></th><th>${esc(t("fx.before"))}</th><th>${esc(t("fx.after"))}</th></tr>
+    ${row("lufs", "LUFS")}${row("true_peak", "dBTP")}${row("speech_db", "dB")}${row("noise_db", "dB")}</table>
+    <p class="hint">${esc(t(c && c.after ? "fx.metersHint" : "fx.metersEmpty"))}</p>`;
+}
+async function fxCurve() {
+  const data = await api.fx_curve(FX.chain), cv = $("fxCurve"), g = cv.getContext("2d");
+  const w = (cv.width = cv.clientWidth * devicePixelRatio || 900), h = (cv.height = cv.clientHeight * devicePixelRatio || 170);
+  const top = 12, bottom = -24, x = (f) => (Math.log10(f / 20) / 3) * w, y = (db) => ((top - db) / (top - bottom)) * h;
+  g.clearRect(0, 0, w, h);
+  g.font = `${11 * devicePixelRatio}px Segoe UI`; g.lineWidth = devicePixelRatio;
+  for (const f of [50, 100, 200, 500, 1000, 2000, 5000, 10000]) {
+    g.strokeStyle = "#232931"; g.beginPath(); g.moveTo(x(f), 0); g.lineTo(x(f), h); g.stroke();
+    g.fillStyle = "#6e7681"; g.fillText(f >= 1000 ? `${f / 1000}k` : String(f), x(f) + 3, h - 4);
+  }
+  for (const db of [12, 6, 0, -6, -12, -18]) {
+    g.strokeStyle = db === 0 ? "#3a434e" : "#1f252c"; g.beginPath(); g.moveTo(0, y(db)); g.lineTo(w, y(db)); g.stroke();
+    g.fillStyle = "#6e7681"; g.fillText(`${db > 0 ? "+" : ""}${db}`, 4, y(db) - 3);
+  }
+  g.beginPath();
+  data.freqs.forEach((f, i) => (i ? g.lineTo(x(f), y(data.db[i])) : g.moveTo(x(f), y(data.db[i]))));
+  g.lineTo(w, h); g.lineTo(0, h); g.closePath();
+  g.fillStyle = "rgba(240,138,36,.12)"; g.fill();
+  g.beginPath();
+  data.freqs.forEach((f, i) => (i ? g.lineTo(x(f), y(data.db[i])) : g.moveTo(x(f), y(data.db[i]))));
+  g.strokeStyle = "#f08a24"; g.lineWidth = 2 * devicePixelRatio; g.stroke();
+}
+async function fxPlay(which, from) {  // from: true = where the player is now, a number = that second
+  const rec = FX.items.find((r) => r.id === FX.rec); if (!rec) return;
+  const path = which === "clean" ? rec.clean_path : rec.path; if (!path) return;
+  const p = $("player"), at = typeof from === "number" ? from : from && !p.paused ? p.currentTime : 0;
+  p.src = await call("audio", path);
+  p.dataset.fx = which;
+  p.onloadedmetadata = () => { p.currentTime = Math.min(at, p.duration || at); p.onloadedmetadata = null; };
+  p.play();
+}
+async function fxApply() {
+  if (!FX.rec) return;
+  clearTimeout(FX.saveTimer);
+  const player = $("player"), at = player.paused ? 0 : player.currentTime;
+  watch(await call("recording_clean", FX.rec, FX.chain, FX.preset), null, async (job) => {
+    await refreshStudio();
+    if (job.state === "done") await fxPlay("clean", at);
+  });
+}
+$("fxRec").onchange = () => fxSelect($("fxRec").value);
+$("fxPreset").onchange = () => {
+  const id = $("fxPreset").value;
+  if (!FX.spec.presets[id]) return;
+  FX.preset = id; FX.chain = JSON.parse(JSON.stringify(FX.spec.presets[id]));
+  renderFxChain(); fxCurve(); api.fx_remember(FX.chain, FX.preset);
+};
+$("fxReset").onclick = () => { $("fxPreset").value = FX.spec.default_preset; $("fxPreset").onchange(); };
+$("fxApply").onclick = fxApply;
+$("fxPlayRaw").onclick = () => fxPlay("raw", true);
+$("fxPlayClean").onclick = () => fxPlay("clean", true);
+$("fxStop").onclick = () => $("player").pause();
+$("fxAB").onclick = () => fxPlay($("player").dataset.fx === "clean" ? "raw" : "clean", true);
+$("fxExport").onclick = async () => { const saved = await call("recording_export", FX.rec); if (saved) toast(t("fx.exported", { path: saved })); };
+window.addEventListener("resize", () => FX.spec && S.tab === "studio" && fxCurve());
+
 function stopPolling() { clearInterval(REC.timer); REC.timer = null; }
 function startPolling(onTick) {
   stopPolling();
