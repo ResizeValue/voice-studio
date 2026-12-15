@@ -1,6 +1,6 @@
 # Voice Studio - plan
 
-Status (2026-12-06): 0.7.0 is current (the voice chain on the Studio tab); three engines (Qwen3-TTS, Kokoro, Chatterbox) on the CPU, an AMD RX 9000
+Status (2026-12-16): 0.8.0 is current (voice repair: AI restoration, mouth clicks, pauses, clarity); three engines (Qwen3-TTS, Kokoro, Chatterbox) on the CPU, an AMD RX 9000
 or an NVIDIA GPU, packs downloaded and updated from inside the app, self-update.
 0.3.0 downloaded packs itself. The Models tab reads `catalog.json` (GitHub raw, with
 the bundled copy as the offline fallback), recommends a runtime for the GPU it finds, and downloads, joins,
@@ -69,6 +69,23 @@ matched, and the downloaded CPU runtime runs.
   0.3 LU at -1.0 dBTP, lengths unchanged, no NaN; the Api path (denoise + chain) 9.9 s cold and 1.2 s warm;
   Whisper hears the processed take word for word as it hears the original. NOT verified: how it sounds to a
   person (Alex's ears), the Save-as dialog in the frozen app.
+- 0.8.0 (2026-12-16): voice REPAIR, after Alex rejected 0.7's chain ("it changes the sound but removes none of the
+  real problems: mouth clicks, odd noises, the voice is not clear"). Measured on his takes: the room is silent
+  (-90 dBFS), the problems are mouth clicks and a boomy mic (50-150 Hz the loudest band, 1-3 kHz 9 dB under it),
+  and 0.7 made them worse (+2 dB at 120 Hz, +20 dB of makeup lifting the mouth noise, a gate keyed to the silent
+  room). New stages, `studio/voicerepair.py`: voice activity (autocorrelation voicing at 8 kHz, widened 150 ms);
+  `declick` (2 kHz+ bursts <= 3 ms over the 20 ms median, +8 dB bar inside loud vowels, LSAR fill: synthetic
+  clicks in pauses removed by 56-97 dB, clean speech changed at -27 dB overall); `clean_pauses` (non-speech
+  lowered 24 dB); `clarity` (voiced long-term 1/3-octave spectrum vs a Byrne-1994 LTASS target with rumble
+  rolled off and 2-5 kHz lifted, smoothed, -12/+6 dB, one 4095-tap linear-phase FIR; the curve is drawn per
+  take). The gate is gone; EQ defaults flat; warmth off. AI restoration: Resemble Enhance (MIT, code
+  8e978149, weights HF 4e3510ce) in `workers/restore_worker.py`, packs `resemble-enhance` (713 MB fp16
+  safetensors converted once from the DeepSpeed checkpoint) + `libs-restore` (vendored inference code, five
+  patched files), engine id `restore` on the GPU runtime first; details `docs/restore.md`. Cached per
+  settings as `restored-<...>.wav`; the job releases the TTS workers first (8.8 GB VRAM peak).
+  Verified head-less on Alex's two takes through the Api on ROCm: 119-285 s cold for 54/44 s (the GPU was
+  shared with other jobs), re-runs with other sliders 4 s; -14.3/-14.5 LUFS at -1.0 dBTP; Whisper hears the
+  restored take as it hears the original (one word differs). NOT verified: how it sounds to Alex; CUDA.
 
 ## Next
 

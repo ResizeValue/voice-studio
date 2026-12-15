@@ -426,11 +426,12 @@ function renderFxChain() {
   const box = $("fxChain");
   box.innerHTML = "";
   FX.spec.stages.forEach((stage, index) => {
-    const s = FX.chain[stage.id], missing = stage.id === "denoise" && !S.state.enhance;
+    const s = FX.chain[stage.id];
+    const missing = (stage.id === "denoise" && !S.state.enhance) || (stage.id === "restore" && !S.state.restore);
     const node = el(`<div class="fx${s.on && !missing ? "" : " off"}">
       <label class="inline fxhead"><input type="checkbox" ${s.on && !missing ? "checked" : ""} ${missing ? "disabled" : ""}>
         <span class="fxnum">${index + 1}</span><b>${esc(t(`fx.${stage.id}.name`))}</b></label>
-      <div class="hint">${esc(t(missing ? "studio.noCleaner" : `fx.${stage.id}.hint`))}</div>
+      <div class="hint">${esc(t(missing ? (stage.id === "restore" ? "fx.restore.missing" : "studio.noCleaner") : `fx.${stage.id}.hint`))}</div>
     </div>`);
     node.querySelector("input[type=checkbox]").onchange = (e) => { s.on = e.target.checked; node.classList.toggle("off", !s.on); fxChanged(); };
     for (const p of stage.params) {
@@ -469,7 +470,7 @@ function fxSelect(id) {
   document.querySelectorAll("#recList .take").forEach((n) => n.classList.toggle("selected", n.dataset.rec === id));
   const rec = FX.items.find((r) => r.id === id);
   $("fxPlayClean").disabled = !(rec && rec.clean_path); $("fxAB").disabled = !(rec && rec.clean_path);
-  fxMeters();
+  fxMeters(); fxCurve();
 }
 function fxMeters() {
   const rec = FX.items.find((r) => r.id === FX.rec), c = rec && rec.clean;
@@ -478,10 +479,11 @@ function fxMeters() {
     <td class="after">${after[key] ?? "—"}${after[key] !== undefined ? " " + unit : ""}</td></tr>`;
   $("fxMeters").innerHTML = `<table><tr><th></th><th>${esc(t("fx.before"))}</th><th>${esc(t("fx.after"))}</th></tr>
     ${row("lufs", "LUFS")}${row("true_peak", "dBTP")}${row("speech_db", "dB")}${row("noise_db", "dB")}</table>
+    ${c && c.report && c.report.clicks !== undefined ? `<p class="fxreport">${esc(t("fx.report", { clicks: c.report.clicks, pauses: Math.round((c.report.pause_share || 0) * 100) }))}</p>` : ""}
     <p class="hint">${esc(t(c && c.after ? "fx.metersHint" : "fx.metersEmpty"))}</p>`;
 }
 async function fxCurve() {
-  const data = await api.fx_curve(FX.chain), cv = $("fxCurve"), g = cv.getContext("2d");
+  const data = await api.fx_curve(FX.chain, FX.rec || ""), cv = $("fxCurve"), g = cv.getContext("2d");
   const w = (cv.width = cv.clientWidth * devicePixelRatio || 900), h = (cv.height = cv.clientHeight * devicePixelRatio || 170);
   const top = 12, bottom = -24, x = (f) => (Math.log10(f / 20) / 3) * w, y = (db) => ((top - db) / (top - bottom)) * h;
   g.clearRect(0, 0, w, h);

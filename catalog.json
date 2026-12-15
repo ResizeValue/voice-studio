@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "updated": "2026-12-03",
+  "updated": "2026-12-16",
   "packs": [
     {
       "id": "runtime-torch-rocm",
@@ -396,6 +396,61 @@
           "size_bytes": 192429,
           "urls": [
             "https://github.com/ResizeValue/voice-studio/releases/download/packs-2026.12.1/libs-enhance-2026.12.1.zip"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "resemble-enhance",
+      "name": "Resemble Enhance (speech restoration)",
+      "kind": "model",
+      "version": "2026.12.1",
+      "file": "resemble-enhance-2026.12.1.zip",
+      "size_bytes": 712931321,
+      "unpacked_bytes": 712931096,
+      "sha256": "25bc21cf091fc57ee893c6b59d9f86906dc05fd49f8deb609ae9a8cb43545807",
+      "urls": [],
+      "license": "MIT",
+      "recommended": null,
+      "optional": true,
+      "description": {
+        "en": "AI speech restoration (Studio tab, Resemble Enhance): rebuilds a home voice-over as studio speech; mouth noise, room and a muffled mic go away. 0.7 GB; about real time on a GPU, three times slower on a CPU.",
+        "uk": "ШІ-реставрація мовлення (вкладка «Студія», Resemble Enhance): перебудовує домашній запис голосу в студійний; зникають звуки рота, кімната й глухість мікрофона. 0,7 ГБ; на відеокарті приблизно в реальному часі, на процесорі утричі повільніше."
+      },
+      "requires": [
+        "libs-restore"
+      ],
+      "parts": [
+        {
+          "size_bytes": 712931321,
+          "urls": [
+            "https://github.com/ResizeValue/voice-studio/releases/download/packs-2026.12.1/resemble-enhance-2026.12.1.zip"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "libs-restore",
+      "name": "Speech restoration libraries",
+      "kind": "libs",
+      "version": "2026.12.1",
+      "file": "libs-restore-2026.12.1.zip",
+      "size_bytes": 38402,
+      "unpacked_bytes": 228601,
+      "sha256": "52ca425d0dc9d83d9e13a9ff9ecef76cb482f5ea122a237989b8326380442e5e",
+      "urls": [],
+      "license": "MIT (resemble-enhance); parts adapted under Apache-2.0 (alias-free-torch) and MIT (ParallelWaveGAN, BigVGAN)",
+      "recommended": null,
+      "optional": true,
+      "description": {
+        "en": "Code the AI speech restoration needs. Downloaded with it.",
+        "uk": "Код для ШІ-реставрації мовлення. Завантажується разом із нею."
+      },
+      "parts": [
+        {
+          "size_bytes": 38402,
+          "urls": [
+            "https://github.com/ResizeValue/voice-studio/releases/download/packs-2026.12.1/libs-restore-2026.12.1.zip"
           ]
         }
       ]

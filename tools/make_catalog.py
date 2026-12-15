@@ -15,7 +15,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 ORDER = ["runtime-torch-rocm", "runtime-torch-cuda", "runtime-torch-cpu", "qwen3-tts-1.7b-base", "qwen3-tts-1.7b-voicedesign", "whisper-small",
          "kokoro-82m", "libs-kokoro", "chatterbox-en", "chatterbox-multilingual", "libs-chatterbox", "deepfilternet3",
-         "libs-enhance"]
+         "libs-enhance", "resemble-enhance", "libs-restore"]
 INFO = {
     "runtime-torch-rocm": {"recommended": "amd-rdna4", "optional": False,
                            "license": "PyTorch BSD-3 · ROCm (AMD) · Python PSF", "description": {
@@ -53,6 +53,12 @@ INFO = {
     "deepfilternet3": {"recommended": "any", "optional": True, "description": {
         "en": "Noise removal for your recordings (Studio tab): fans, hum, room noise, keyboard. Tiny and fast, on the CPU.",
         "uk": "Шумозаглушення для ваших записів (вкладка «Студія»): вентилятор, гул, шум кімнати, клавіатура. Маленьке і швидке, на процесорі."}},
+    "resemble-enhance": {"recommended": None, "optional": True, "description": {
+        "en": "AI speech restoration (Studio tab, Resemble Enhance): rebuilds a home voice-over as studio speech; mouth noise, room and a muffled mic go away. 0.7 GB; about real time on a GPU, three times slower on a CPU.",
+        "uk": "ШІ-реставрація мовлення (вкладка «Студія», Resemble Enhance): перебудовує домашній запис голосу в студійний; зникають звуки рота, кімната й глухість мікрофона. 0,7 ГБ; на відеокарті приблизно в реальному часі, на процесорі утричі повільніше."}},
+    "libs-restore": {"recommended": None, "optional": True, "description": {
+        "en": "Code the AI speech restoration needs. Downloaded with it.",
+        "uk": "Код для ШІ-реставрації мовлення. Завантажується разом із нею."}},
     "libs-enhance": {"recommended": "any", "optional": True, "description": {
         "en": "Libraries the noise removal needs. Downloaded with it.",
         "uk": "Бібліотеки для шумозаглушення. Завантажуються разом із ним."}},

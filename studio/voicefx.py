@@ -1,9 +1,14 @@
-"""The studio voice chain: what a broadcast engineer puts on a spoken track, as nine switchable stages.
+"""The studio voice chain: repair first (what is wrong with the take), then what a broadcast engineer
+puts on a spoken track. Every stage can be switched off.
 
     denoise     DeepFilterNet (a worker: studio/api.py runs it; here it is only described)
+    restore     AI speech restoration, Resemble Enhance (a worker, on the GPU when there is one): the voice
+                is regenerated as studio speech, so mouth noise, room and a muffled mic go with the noise
+    declick     mouth clicks and lip smacks cut out and re-filled (studio/voicerepair.py)
+    pauses      breaths, smacks and swallows between phrases lowered (voice activity, not a level gate)
     highpass    low cut: rumble, desk thumps, mains hum's fundamental
-    gate        downward expander: the room between words sinks, the voice is untouched
-    eq          four bands: body (low shelf), mud (bell), presence (bell), air (high shelf)
+    clarity     the take's own spectrum matched to a broadcast voice: boom and mud cut, 2-5 kHz lifted
+    eq          four bands for taste: body (low shelf), mud (bell), presence (bell), air (high shelf)
     deesser     the "s" and "sh" band ducked only where it pokes out of the voice
     compressor  evens the voice out (soft knee, threshold relative to the voice's own level)
     warmth      gentle tube-like saturation, 2x oversampled
@@ -23,6 +28,8 @@ import numpy as np
 from scipy.ndimage import minimum_filter1d
 from scipy.signal import butter, lfilter, resample_poly, sosfilt, sosfreqz
 
+from . import voicerepair
+
 RATE = 48000
 
 
@@ -37,23 +44,29 @@ def _choice(pid, options, default, unit=""):
 STAGES = [
     {"id": "denoise", "on": True, "worker": True,
      "params": [_p("reduce_db", 6, 100, 1, 100, "dB")]},
+    {"id": "restore", "on": True, "worker": True,
+     "params": [_p("strength", 0, 100, 5, 90, "%"), _p("freedom", 0, 100, 5, 50, "%"),
+                _choice("quality", [16, 32, 64], 64, "")]},
+    {"id": "declick", "on": True,
+     "params": [_p("sensitivity", 0, 100, 1, 50, "%"), _p("max_ms", 1, 6, 0.5, 3, "ms")]},
+    {"id": "pauses", "on": True,
+     "params": [_p("amount", 0, 40, 1, 24, "dB")]},
     {"id": "highpass", "on": True,
      "params": [_p("freq", 40, 200, 1, 80, "Hz"), _choice("slope", [12, 24], 24, "dB/oct")]},
-    {"id": "gate", "on": True,
-     "params": [_p("above_noise", 3, 30, 1, 10, "dB"), _p("range", 0, 40, 1, 12, "dB"),
-                _p("release", 30, 500, 10, 150, "ms")]},
+    {"id": "clarity", "on": True,
+     "params": [_p("amount", 0, 100, 1, 70, "%")]},
     {"id": "eq", "on": True,
-     "params": [_p("low_freq", 60, 300, 5, 120, "Hz"), _p("low_gain", -12, 12, 0.5, 1.5, "dB"),
-                _p("mud_freq", 150, 800, 10, 300, "Hz"), _p("mud_gain", -12, 12, 0.5, -3, "dB"),
-                _p("presence_freq", 1500, 8000, 100, 4000, "Hz"), _p("presence_gain", -12, 12, 0.5, 2.5, "dB"),
-                _p("air_freq", 6000, 16000, 250, 10000, "Hz"), _p("air_gain", -12, 12, 0.5, 2, "dB")]},
+     "params": [_p("low_freq", 60, 300, 5, 120, "Hz"), _p("low_gain", -12, 12, 0.5, 0, "dB"),
+                _p("mud_freq", 150, 800, 10, 300, "Hz"), _p("mud_gain", -12, 12, 0.5, 0, "dB"),
+                _p("presence_freq", 1500, 8000, 100, 4000, "Hz"), _p("presence_gain", -12, 12, 0.5, 1, "dB"),
+                _p("air_freq", 6000, 16000, 250, 10000, "Hz"), _p("air_gain", -12, 12, 0.5, 1.5, "dB")]},
     {"id": "deesser", "on": True,
      "params": [_p("freq", 4000, 9000, 100, 6500, "Hz"), _p("amount", 0, 12, 0.5, 6, "dB")]},
     {"id": "compressor", "on": True,
-     "params": [_p("threshold", 0, 24, 1, 10, "dB"), _p("ratio", 1.5, 8, 0.5, 3, ":1"),
+     "params": [_p("threshold", 0, 24, 1, 10, "dB"), _p("ratio", 1.5, 8, 0.5, 2.5, ":1"),
                 _p("attack", 1, 50, 1, 8, "ms"), _p("release", 30, 500, 10, 150, "ms")]},
-    {"id": "warmth", "on": True,
-     "params": [_p("drive", 0, 100, 1, 15, "%")]},
+    {"id": "warmth", "on": False,
+     "params": [_p("drive", 0, 100, 1, 10, "%")]},
     {"id": "loudness", "on": True,
      "params": [_choice("target", [-14, -16, -19, -23], -16, "LUFS")]},
     {"id": "limiter", "on": True,
@@ -74,23 +87,22 @@ def _preset(changes: dict) -> dict:
     return chain
 
 
-# Full chains. "youtube" is the default: a clear, present voice-over at YouTube's loudness.
+# Full chains. "youtube" is the default: a clear, present voice-over at YouTube's loudness. Every preset repairs
+# first (clicks, pauses, the take's own tonal balance); they differ in how they finish the voice.
 PRESETS = {
-    "natural": _preset({"gate": {"range": 8}, "eq": {"low_gain": 0, "mud_gain": -2, "presence_gain": 1.5, "air_gain": 1},
-                        "deesser": {"amount": 4}, "compressor": {"ratio": 2, "threshold": 8},
-                        "warmth": {"on": False, "drive": 0}, "loudness": {"target": -16}}),
-    "youtube": _preset({"highpass": {"freq": 85}, "gate": {"range": 15},
-                        "eq": {"low_gain": 2, "mud_gain": -3, "presence_gain": 3, "air_gain": 3},
-                        "compressor": {"ratio": 3, "threshold": 12}, "warmth": {"drive": 15},
+    "natural": _preset({"restore": {"on": False}, "pauses": {"amount": 15}, "clarity": {"amount": 50},
+                        "eq": {"presence_gain": 0.5, "air_gain": 1}, "deesser": {"amount": 4},
+                        "compressor": {"ratio": 2, "threshold": 8}, "loudness": {"target": -16}}),
+    "youtube": _preset({"highpass": {"freq": 85}, "clarity": {"amount": 75},
+                        "eq": {"presence_gain": 1.5, "air_gain": 2}, "compressor": {"ratio": 2.5, "threshold": 10},
                         "loudness": {"target": -14}}),
-    "podcast": _preset({"gate": {"range": 12}, "eq": {"low_gain": 1.5, "mud_gain": -3, "presence_gain": 2, "air_gain": 1.5},
-                        "compressor": {"ratio": 3, "threshold": 10}, "warmth": {"drive": 10},
-                        "loudness": {"target": -16}}),
-    "radio": _preset({"highpass": {"freq": 60}, "gate": {"range": 18},
-                      "eq": {"low_freq": 100, "low_gain": 4, "mud_freq": 350, "mud_gain": -4,
-                             "presence_freq": 3000, "presence_gain": 2.5, "air_gain": 2},
-                      "deesser": {"amount": 7}, "compressor": {"ratio": 5, "threshold": 16, "attack": 5},
-                      "warmth": {"drive": 30}, "loudness": {"target": -14}, "limiter": {"ceiling": -1}}),
+    "podcast": _preset({"clarity": {"amount": 65}, "eq": {"presence_gain": 1, "air_gain": 1},
+                        "compressor": {"ratio": 3, "threshold": 10}, "loudness": {"target": -16}}),
+    "radio": _preset({"highpass": {"freq": 60}, "pauses": {"amount": 30}, "clarity": {"amount": 60},
+                      "eq": {"low_freq": 100, "low_gain": 2.5, "mud_gain": -2, "presence_freq": 3000,
+                             "presence_gain": 2, "air_gain": 1.5},
+                      "deesser": {"amount": 7}, "compressor": {"ratio": 4, "threshold": 14, "attack": 5},
+                      "warmth": {"on": True, "drive": 25}, "loudness": {"target": -14}}),
 }
 DEFAULT_PRESET = "youtube"
 
@@ -216,33 +228,6 @@ def high_pass(x, s):
     return sosfilt(_highpass_sos(s), x)
 
 
-def gate(x, s):
-    """Downward expander (1:3 below the threshold, at most `range` dB down). The threshold sits `above_noise` dB
-    over the room's own level, so it follows the recording instead of a fixed number."""
-    if s["range"] <= 0:
-        return x
-    block = RATE // 1000
-    threshold = _noise_floor_db(x) + s["above_noise"]
-    level = np.abs(x)
-    count = int(np.ceil(level.size / block))
-    blocks = np.sqrt(np.mean(np.square(np.pad(level, (0, count * block - level.size)).reshape(count, block)), axis=1))
-    env_db = _db(blocks * np.sqrt(2))
-    target = -np.minimum(s["range"], np.maximum(threshold - env_db, 0.0) * 2.0)
-    # opening is fast (1 ms), closing waits 40 ms (hold) and then follows the release
-    hold_blocks, attack, release = 40, np.exp(-1.0 / 2.0), np.exp(-1.0 / max(s["release"], 1.0))
-    out = np.empty(count)
-    gain, held = 0.0, 0
-    for i, want in enumerate(target.tolist()):
-        if want >= gain:
-            gain, held = attack * gain + (1 - attack) * want, hold_blocks
-        elif held > 0:
-            held -= 1
-        else:
-            gain = release * gain + (1 - release) * want
-        out[i] = gain
-    return x * 10 ** (_blocks_to_samples(out, x.size, block) / 20)
-
-
 def equalise(x, s):
     sos = _eq_sos(s)
     return x if sos is None else sosfilt(sos, x)
@@ -332,23 +317,34 @@ def limit(x, s):
     return x * np.minimum(_blocks_to_samples(out, x.size, block), need)
 
 
-_STAGE_FN = {"highpass": high_pass, "gate": gate, "eq": equalise, "deesser": de_ess, "compressor": compress,
-             "warmth": warmth}
+_STAGE_FN = {"highpass": high_pass, "eq": equalise, "deesser": de_ess, "compressor": compress, "warmth": warmth}
 
 
-def process(x: np.ndarray, chain: dict | None = None, progress=None) -> np.ndarray:
-    """Run every enabled stage after noise removal (which the caller does through the worker)."""
+def process(x: np.ndarray, chain: dict | None = None, progress=None, report: dict | None = None) -> np.ndarray:
+    """Run every enabled stage after the worker stages (noise removal, AI restoration), which the caller runs.
+    `report` (a dict) receives what the repair stages did: clicks, pause share, the clarity curve."""
     chain = normalise_chain(chain if chain is not None else PRESETS[DEFAULT_PRESET])
+    report = report if report is not None else {}
     if x.size < RATE // 10:
         return x.astype(np.float32)
     y = x.astype(np.float64)
+    activity = None
     for stage_id in ORDER:
         s = chain[stage_id]
-        if stage_id == "denoise" or not s["on"]:
+        if _BY_ID[stage_id].get("worker") or not s["on"]:
             continue
         if progress:
             progress(stage_id)
-        if stage_id in _STAGE_FN:
+        if stage_id in ("declick", "pauses", "clarity") and activity is None:
+            activity = voicerepair.voice_activity(y)
+        if stage_id == "declick":
+            y, report["clicks"] = voicerepair.declick(y, s["sensitivity"], s["max_ms"], activity)
+        elif stage_id == "pauses":
+            y, report["pause_share"] = voicerepair.clean_pauses(y, s["amount"], activity)
+        elif stage_id == "clarity":
+            y, curve_db = voicerepair.clarity(y, s["amount"], activity)
+            report["clarity_db"] = [round(float(v), 2) for v in curve_db]
+        elif stage_id in _STAGE_FN:
             y = _STAGE_FN[stage_id](y, s)
         elif stage_id == "loudness":
             y = y * 10 ** ((s["target"] - integrated_lufs(y)) / 20)
@@ -373,11 +369,15 @@ def measure(x: np.ndarray) -> dict:
             "noise_db": round(_noise_floor_db(x), 1), "speech_db": round(float(_db(_speech_rms(x))), 1)}
 
 
-def curve(chain: dict | None, points: int = 160) -> dict:
-    """The frequency response of the low cut + EQ (what the UI draws), in dB at log-spaced frequencies."""
+def curve(chain: dict | None, points: int = 160, clarity_levels=None) -> dict:
+    """The frequency response of the low cut + clarity + EQ (what the UI draws), in dB at log-spaced
+    frequencies. clarity_levels: the take's band levels (voicerepair.band_levels), when a take is chosen."""
     chain = normalise_chain(chain)
     freqs = np.geomspace(20, 20000, points)
     total = np.zeros(points)
+    if chain["clarity"]["on"] and clarity_levels is not None:
+        bands = voicerepair.clarity_curve(np.asarray(clarity_levels), chain["clarity"]["amount"])
+        total += voicerepair.response_db(bands, freqs)
     if chain["highpass"]["on"]:
         total += _db(np.abs(sosfreqz(_highpass_sos(chain["highpass"]), worN=freqs, fs=RATE)[1]))
     sos = _eq_sos(chain["eq"]) if chain["eq"]["on"] else None

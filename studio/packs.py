@@ -9,13 +9,14 @@ Three kinds, so one copy of a model works with every runtime that can run it:
             reuse its torch, so an engine with other pins costs megabytes, not a second runtime
             {"kind": "libs", "id", "engine", "site": "site", "runtimes": [families]}
   model     weights + licence (tools/build_model_pack.py, tools/build_kokoro_packs.py, ...)
-            {"kind": "model", "id", "name", "engine": "qwen" | "kokoro" | "chatterbox" | "whisper" | "deepfilter",
-             "role": "clone" | "design" | "speak" | "asr" | "enhance", "runtimes": [families], "weights": "weights",
+            {"kind": "model", "id", "name", "engine": "qwen" | "kokoro" | "chatterbox" | "whisper" | "deepfilter" | "resemble",
+             "role": "clone" | "design" | "speak" | "asr" | "enhance" | "restore", "runtimes": [families], "weights": "weights",
              "requires_libs": <libs id>, "license", "languages", "params", "voices"}
 
 Roles: "clone" speaks with a library voice (a reference recording), "design" makes a voice from a
 description, "speak" uses the model's own built-in voices (the pack lists them), "asr" is Whisper,
-"enhance" removes noise from a recording (DeepFilterNet; the special engine id "enhance", like "asr").
+"enhance" removes noise from a recording (DeepFilterNet; the special engine id "enhance", like "asr"),
+"restore" is AI speech restoration (Resemble Enhance; the special engine id "restore", on the GPU when there is one).
 
 An ENGINE is what the UI offers: an engine family with its model(s) on one installed runtime,
 e.g. "Qwen3-TTS 1.7B on the AMD GPU". Engines are rebuilt on every scan.
@@ -171,6 +172,19 @@ def engines(packs: list, cache_dir: Path) -> dict:
                                 "worker": str(RESOURCES / "workers" / "enhance_worker.py"),
                                 "args": ["--site", cleaner_libs["site_path"], "--weights", cleaner["weights_path"],
                                          "--device", "cpu"]}
+    restorer = next((m for m in models if m.get("engine") == "resemble" and m.get("role") == "restore"), None)
+    restorer_libs = libs.get("resemble")
+    if restorer and restorer_libs:
+        # 356 M parameters, ~1 s per second of audio on an RX 9070 and ~2.6 on a CPU: the GPU runtime first
+        # (runtimes are sorted GPU first), the CPU runtime otherwise (docs/restore.md)
+        runtime = next((r for r in runtimes
+                        if runs_on(restorer, r.get("family")) and runs_on(restorer_libs, r.get("family"))), None)
+        if runtime:
+            found["restore"] = {"label": restorer.get("name"), "engine": "resemble", "runtime": runtime["id"],
+                                "python": runtime["python_path"],
+                                "worker": str(RESOURCES / "workers" / "restore_worker.py"),
+                                "args": ["--site", restorer_libs["site_path"], "--weights", restorer["weights_path"],
+                                         "--device", runtime.get("device", "cpu")]}
     return found
 
 
@@ -194,6 +208,9 @@ def missing(packs: list, found: dict) -> list:
     has_cleaner = ("model", "deepfilter", "enhance") in kinds
     if has_cleaner != any(p.get("kind") == "libs" and p.get("engine") == "deepfilter" and p.get("ok") for p in packs):
         hints.append("half_deepfilter")
+    has_restorer = ("model", "resemble", "restore") in kinds
+    if has_restorer != any(p.get("kind") == "libs" and p.get("engine") == "resemble" and p.get("ok") for p in packs):
+        hints.append("half_resemble")
     if any(p.get("kind") == "model" for p in packs) and not found:
         hints.append("no_compatible_runtime")
     return hints

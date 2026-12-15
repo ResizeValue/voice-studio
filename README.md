@@ -17,10 +17,13 @@ Everything runs offline on your own PC: on the CPU, on an AMD Radeon RX 9000 or 
 - **Word check**: Whisper hears each take and scores it against the text, so a garbled take stands out.
 - **Studio**: record your own voice in the app (microphone check with voice and room levels, texts to read
   for a voice sample), open any voice track, get its text from Whisper, and turn it into a voice.
-- **Voice chain**: the processing a sound engineer puts on a voice-over, as nine stages you switch on and off
-  and tune with sliders: AI noise removal (DeepFilterNet), low cut, gate, four-band EQ (with its curve drawn),
-  de-esser, compressor, tube warmth, loudness to a LUFS target (ITU-R BS.1770: -14 for YouTube, -16 for
-  podcasts) and a true-peak limiter. Presets (Natural, YouTube voice-over, Podcast, Radio), loudness and peak
+- **Voice chain**: repair first, then finish, as stages you switch on and off and tune with sliders. Repair:
+  AI noise removal (DeepFilterNet), **AI speech restoration** (Resemble Enhance: the voice is rebuilt as studio
+  speech, so mouth noise, room and a muffled mic go away; about real time on a GPU), mouth-click removal
+  (short bursts cut out and re-filled by AR interpolation), breaths and pauses lowered by voice activity, and
+  **clarity**, which measures the take's own spectrum and matches it to a broadcast voice. Finish: low cut,
+  four-band EQ (with its curve drawn), de-esser, compressor, tube warmth, loudness to a LUFS target (ITU-R
+  BS.1770: -14 for YouTube, -16 for podcasts) and a true-peak limiter. Presets (Natural, YouTube voice-over, Podcast, Radio), loudness and peak
   measured before and after, A/B at the same moment, and "Save as" for the finished WAV. The original take is
   never changed.
 - **Accent-free speech**: an option that takes only the timbre of a cloned voice, not its pronunciation
@@ -68,6 +71,7 @@ You need **one runtime** and **the models** you want.
 | `kokoro-82m` + `libs-kokoro` | model + libraries | 0.36 + ~1 GB | Optional: Kokoro, 54 built-in voices. The libraries come along automatically. |
 | `chatterbox-en` / `chatterbox-multilingual` + `libs-chatterbox` | models + libraries | 3.2 / 3.2 + 0.14 GB | Optional: Chatterbox cloning in English / 22 more languages. |
 | `deepfilternet3` + `libs-enhance` | model + libraries | 8 MB + 0.2 MB | Optional: noise removal on the Studio tab (DeepFilterNet3, CPU, ~50× real time). |
+| `resemble-enhance` + `libs-restore` | model + code | 713 MB + 0.04 MB | Optional: AI speech restoration on the Studio tab (Resemble Enhance, MIT; ~1× real time on an RX 9070, ~3× on a CPU). |
 
 A **libraries** pack (`libs-*`) holds the extra Python packages one engine needs. It sits in front of the runtime's
 own and reuses its PyTorch, so a new engine costs megabytes, not another runtime.

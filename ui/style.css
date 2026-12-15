@@ -186,3 +186,4 @@ label.fxparam select { grid-column: 2 / 4; }
 .fxparam output { color: var(--text); text-align: right; font-variant-numeric: tabular-nums; font-size: var(--fs-s); }
 input[type=range] { height: 18px; padding: 0; border: 0; background: transparent; accent-color: var(--accent); width: 100%; }
 input[type=range]:focus { outline: none; }
+.fxreport { margin: 0; font-size: var(--fs-s); color: var(--good); }

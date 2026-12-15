@@ -21,7 +21,7 @@ import webbrowser
 
 import threading
 
-from . import download, i18n, packs, radio, recorder, updater, voicefx
+from . import download, i18n, packs, radio, recorder, updater, voicefx, voicerepair
 from . import settings as settings_module
 from .jobs import JobQueue
 from .library import Library, new_id, slug
@@ -59,6 +59,7 @@ class Api:
         self._paths = settings_module.data_paths(self._settings)
         self._library = Library(str(self._paths["library"]))
         self._recordings = Recordings(self._paths["root"] / "recordings")
+        self._fx_levels = {}  # (recording id, mtime) -> its band levels, for the clarity curve
         self._rescan()
 
     def _rescan(self) -> None:
@@ -137,7 +138,7 @@ class Api:
         return self.update_status()
 
     def _default_engine(self) -> str | None:
-        tts = [k for k in self._engines if k != "asr"]
+        tts = [k for k in self._engines if k not in ("asr", "enhance", "restore")]
         wanted = self._settings.get("default_engine")
         return wanted if wanted in tts else (tts[0] if tts else None)
 
@@ -147,9 +148,10 @@ class Api:
                                                                          "can_design", "can_clone", "can_speak",
                                                                          "batch_size", "languages", "params",
                                                                          "voices", "accent_free")}}
-                   for key, spec in self._engines.items() if key not in ("asr", "enhance")]
+                   for key, spec in self._engines.items() if key not in ("asr", "enhance", "restore")]
         return {"version": VERSION, "engines": engines, "default_engine": self._default_engine(),
-                "asr": "asr" in self._engines, "enhance": "enhance" in self._engines, "packs": self._packs,
+                "asr": "asr" in self._engines, "enhance": "enhance" in self._engines,
+                "restore": "restore" in self._engines, "packs": self._packs,
                 "missing": packs.missing(self._packs, self._engines),
                 "packs_dir": str(self._paths["packs"]), "packs_url": self._settings.get("packs_url"),
                 "data_root": str(self._paths["root"]), "library": str(self._paths["library"]), "logs": str(LOGS),
@@ -360,12 +362,26 @@ class Api:
     def fx_spec(self) -> dict:
         """The voice chain for the Studio tab: stages, presets, and the chain the user had last."""
         out = voicefx.spec()
-        out["chain"] = voicefx.normalise_chain(self._settings.get("studio_chain") or out["presets"][out["default_preset"]])
+        stored = self._settings.get("studio_chain")
+        if not stored or "declick" not in stored:  # a 0.7 chain mixed instead of repairing: start from the preset
+            stored, self._settings["studio_preset"] = None, out["default_preset"]
+        out["chain"] = voicefx.normalise_chain(stored or out["presets"][out["default_preset"]])
         out["preset"] = self._settings.get("studio_preset", out["default_preset"])
         return out
 
-    def fx_curve(self, chain: dict) -> dict:
-        return voicefx.curve(chain)
+    def fx_curve(self, chain: dict, rec_id: str = "") -> dict:
+        """The curve the Studio tab draws; with a recording, the clarity stage's correction for that take."""
+        levels = None
+        if rec_id:
+            try:
+                item = self._recordings.get(rec_id)
+                key = (rec_id, Path(item["path"]).stat().st_mtime)
+                if key not in self._fx_levels:
+                    self._fx_levels = {key: voicerepair.band_levels(recorder.load(item["path"]).astype("float64"))}
+                levels = self._fx_levels[key]
+            except (OSError, ValueError):
+                levels = None
+        return voicefx.curve(chain, clarity_levels=levels)
 
     def fx_remember(self, chain: dict, preset: str) -> None:
         self._settings = settings_module.save({"studio_chain": voicefx.normalise_chain(chain), "studio_preset": preset})
@@ -393,15 +409,34 @@ class Api:
                             old.unlink(missing_ok=True)
                 source, denoised = str(target), True
             job.check()
+            restored = False
+            if chain["restore"]["on"] and "restore" in self._engines:
+                r = chain["restore"]
+                params = {"mode": "enhance", "lambd": round(r["strength"] / 100, 2), "tau": round(r["freedom"] / 100, 2),
+                          "nfe": int(r["quality"])}
+                key = f"{Path(source).stem}-{int(r['strength'])}-{int(r['freedom'])}-{int(r['quality'])}"
+                target = folder / f"restored-{key}.wav"
+                if not target.exists() or target.stat().st_mtime < Path(source).stat().st_mtime:
+                    job.report(self._t("p_restore"))
+                    self._pool.release_others("restore")  # the GPU's memory: a loaded TTS model and this do not both fit
+                    self._pool.get("restore").call("restore", {"items": [{"in": source, "out": str(target)}],
+                                                               "params": params},
+                                                   on_progress=lambda p: job.report(self._t("p_restore_sub", p=p)))
+                    for old in folder.glob("restored-*.wav"):
+                        if old != target:
+                            old.unlink(missing_ok=True)
+                source, restored = str(target), True
+                job.check()
             job.report(self._t("p_studio"))
             raw = recorder.load(item["path"])
-            wave = voicefx.process(recorder.load(source), chain,
+            report = {}
+            wave = voicefx.process(recorder.load(source), chain, report=report,
                                    progress=lambda stage: job.report(self._t("p_stage", stage=self._t("fx_" + stage))))
             recorder.write(folder / "clean.wav", wave)
             return self._recordings.update(rec_id, {"clean": {
-                "denoised": denoised, "chain": chain, "preset": preset or "custom",
+                "denoised": denoised, "restored": restored, "chain": chain, "preset": preset or "custom",
                 "created": time.strftime("%Y-%m-%d %H:%M:%S"), "analysis": recorder.analyse(wave),
-                "before": voicefx.measure(raw), "after": voicefx.measure(wave)}})
+                "before": voicefx.measure(raw), "after": voicefx.measure(wave), "report": report}})
         return self._jobs.submit("clean", self._t("job_clean", name=item.get("name", "")), run)
 
     def recording_export(self, rec_id: str) -> str | None:

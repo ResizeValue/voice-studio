@@ -37,8 +37,10 @@ STRINGS = {
         "job_clean": "Studio processing: {name}",
         "p_denoise": "removing noise",
         "p_studio": "studio processing",
+        "p_restore": "AI restoration (about a minute per minute on a GPU)",
+        "p_restore_sub": "AI restoration: {p}",
         "p_stage": "studio processing: {stage}",
-        "fx_highpass": "low cut", "fx_gate": "gate", "fx_eq": "equaliser", "fx_deesser": "de-esser",
+        "fx_restore": "AI restoration", "fx_highpass": "low cut", "fx_declick": "mouth clicks", "fx_pauses": "pauses", "fx_clarity": "clarity", "fx_eq": "equaliser", "fx_deesser": "de-esser",
         "fx_compressor": "compressor", "fx_warmth": "warmth", "fx_loudness": "loudness", "fx_limiter": "limiter",
     },
     "uk": {
@@ -72,8 +74,10 @@ STRINGS = {
         "job_clean": "Студійна обробка: {name}",
         "p_denoise": "прибираю шум",
         "p_studio": "студійна обробка",
+        "p_restore": "ШІ-реставрація (на відеокарті приблизно хвилина на хвилину запису)",
+        "p_restore_sub": "ШІ-реставрація: {p}",
         "p_stage": "студійна обробка: {stage}",
-        "fx_highpass": "зріз низів", "fx_gate": "гейт", "fx_eq": "еквалайзер", "fx_deesser": "де-есер",
+        "fx_restore": "ШІ-реставрація", "fx_highpass": "зріз низів", "fx_declick": "клацання рота", "fx_pauses": "паузи", "fx_clarity": "чіткість", "fx_eq": "еквалайзер", "fx_deesser": "де-есер",
         "fx_compressor": "компресор", "fx_warmth": "теплота", "fx_loudness": "гучність", "fx_limiter": "лімітер",
     },
 }
