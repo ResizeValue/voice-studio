@@ -813,9 +813,26 @@ async function pollJobs() {
         delete handlers[j.id];
       }
     }
+    await refreshMem();
   } catch (e) { /* window closing */ }
   setTimeout(pollJobs, 800);
 }
+
+// ---------------------------------------------------------------- loaded models (video memory)
+async function refreshMem() {
+  const loaded = await api.models_loaded();
+  const key = loaded.map((m) => m.id).join("|");
+  if (key === refreshMem.key) return;
+  refreshMem.key = key;
+  $("memBox").hidden = !loaded.length;
+  $("memList").textContent = loaded.length ? t("mem.loaded", { names: loaded.map((m) => m.label).join(", ") }) : "";
+}
+$("memFree").onclick = async () => {
+  const r = await call("models_release");
+  refreshMem.key = null;
+  await refreshMem();
+  toast(r.busy.length ? t("mem.busy") : r.stopped.length ? t("mem.freed") : t("mem.nothing"));
+};
 
 // ---------------------------------------------------------------- language
 function renderLanguage() {

@@ -1,6 +1,6 @@
 # Voice Studio - plan
 
-Status (2026-12-16): 0.8.0 is current (voice repair: AI restoration, mouth clicks, pauses, clarity); three engines (Qwen3-TTS, Kokoro, Chatterbox) on the CPU, an AMD RX 9000
+Status (2026-12-18): 0.8.1 is current (0.8.0's voice repair; 0.8.1 frees video memory: a button, workers end with the app); three engines (Qwen3-TTS, Kokoro, Chatterbox) on the CPU, an AMD RX 9000
 or an NVIDIA GPU, packs downloaded and updated from inside the app, self-update.
 0.3.0 downloaded packs itself. The Models tab reads `catalog.json` (GitHub raw, with
 the bundled copy as the offline fallback), recommends a runtime for the GPU it finds, and downloads, joins,
@@ -86,6 +86,15 @@ matched, and the downloaded CPU runtime runs.
   Verified head-less on Alex's two takes through the Api on ROCm: 119-285 s cold for 54/44 s (the GPU was
   shared with other jobs), re-runs with other sliders 4 s; -14.3/-14.5 LUFS at -1.0 dBTP; Whisper hears the
   restored take as it hears the original (one word differs). NOT verified: how it sounds to Alex; CUDA.
+- 0.8.1 (2026-12-18): video memory, after a user reported the app does not free it. Cause: an engine's
+  process keeps its model loaded until another engine is used or the window closes (by design, for fast
+  repeats), so after an AI restoration 8.8 GB stayed held; and Windows does not end child processes with their
+  parent, so after a crash or a Task Manager kill a worker lived on until its current request finished. Fix:
+  every worker is assigned to a Windows job object with KILL_ON_JOB_CLOSE (`studio/workers.py`), so the system
+  ends them however the app ends; a "Free video memory" box in the side panel lists the loaded engines and
+  stops every idle one (a worker in a request is left to finish; `WorkerPool.release_idle`). Verified with a
+  dummy worker: the button stopped the idle process and kept the busy one; `taskkill /F` of the parent left
+  no worker alive (the busy one had 10 minutes to go).
 
 ## Next
 

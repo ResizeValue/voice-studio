@@ -5,6 +5,10 @@ const I18N = {
   en: {
     "nav.speak": "Speak", "nav.voices": "Voices", "nav.create": "New voice", "nav.batch": "Batch",
     "ui.language": "Interface language",
+    "mem.loaded": "In memory: {names}", "mem.free": "Free video memory",
+    "mem.freeTitle": "Unload the models now. The next generation loads them again (takes a few seconds to a minute).",
+    "mem.freed": "Models unloaded, memory freed", "mem.nothing": "No model was loaded",
+    "mem.busy": "A model is busy with a job: it stays loaded until the job ends, the rest were unloaded",
     "f.voice": "Voice", "f.text": "Text", "f.language": "Language", "f.takes": "Takes", "f.seed": "Seed", "f.engine": "Engine",
     "f.name": "Name", "f.tags": "Tags", "f.candidates": "Candidates", "ph.random": "random",
     "speak.playRef": "▶ reference", "speak.playRefTitle": "Listen to the reference", "speak.params": "Parameters",
@@ -147,6 +151,10 @@ const I18N = {
   uk: {
     "nav.speak": "Озвучка", "nav.voices": "Голоси", "nav.create": "Новий голос",
     "ui.language": "Мова інтерфейсу",
+    "mem.loaded": "У пам'яті: {names}", "mem.free": "Звільнити відеопам'ять",
+    "mem.freeTitle": "Вивантажити моделі зараз. Наступна генерація завантажить їх знову (від кількох секунд до хвилини).",
+    "mem.freed": "Моделі вивантажено, пам'ять звільнено", "mem.nothing": "Жодна модель не була завантажена",
+    "mem.busy": "Одна модель зайнята задачею: вона лишиться до кінця задачі, решту вивантажено",
     "f.voice": "Голос", "f.text": "Текст", "f.language": "Мова", "f.takes": "Дублів", "f.seed": "Seed", "f.engine": "Рушій",
     "f.name": "Назва", "f.tags": "Теги", "f.candidates": "Кандидатів", "ph.random": "випадковий",
     "speak.playRef": "▶ референс", "speak.playRefTitle": "Послухати референс", "speak.params": "Параметри",

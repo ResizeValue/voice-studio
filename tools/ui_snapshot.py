@@ -32,6 +32,8 @@ MOCK_JS = r"""
     update_check: () => data.update, jobs: () => data.jobs, set_ui_language: (l) => ({ ...data.state, ui_language: l }),
     rec_devices: () => data.rec_devices, reading_texts: () => data.reading, recordings: () => data.recordings,
     fx_spec: () => data.fx, fx_curve: () => data.fx_curve, fx_remember: () => null,
+    models_loaded: () => [{ id: "qwen@torch-rocm", label: "Qwen3-TTS 1.7B · ROCm" }, { id: "restore", label: "Resemble Enhance" }],
+    models_release: () => ({ stopped: [], busy: [] }),
   };
   window.pywebview = { api: new Proxy({}, { get: (_, name) => async (...args) => (answers[name] ? answers[name](...args) : null) }) };
   window.addEventListener("load", () => {

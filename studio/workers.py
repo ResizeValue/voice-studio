@@ -14,6 +14,60 @@ from .settings import LOGS, RESOURCES
 LOG_DIR = LOGS
 
 
+def _kill_on_close_job():
+    """A Windows job object that kills every process in it when the app's last handle to it closes.
+
+    Windows does not end child processes with their parent: a worker of an app that crashed or was ended
+    in Task Manager stayed alive holding gigabytes of video memory until its current request finished
+    (0.8.0). The handle lives as long as this process, so the system closes it however the app ends.
+    None off Windows or if the system refuses (then only the normal shutdown stops the workers)."""
+    if sys.platform != "win32":
+        return None
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        class Basic(ctypes.Structure):
+            _fields_ = [("PerProcessUserTimeLimit", ctypes.c_int64), ("PerJobUserTimeLimit", ctypes.c_int64),
+                        ("LimitFlags", wintypes.DWORD), ("MinimumWorkingSetSize", ctypes.c_size_t),
+                        ("MaximumWorkingSetSize", ctypes.c_size_t), ("ActiveProcessLimit", wintypes.DWORD),
+                        ("Affinity", ctypes.c_size_t), ("PriorityClass", wintypes.DWORD),
+                        ("SchedulingClass", wintypes.DWORD)]
+
+        class Io(ctypes.Structure):
+            _fields_ = [(name, ctypes.c_uint64) for name in ("Read", "Write", "Other", "ReadBytes", "WriteBytes",
+                                                             "OtherBytes")]
+
+        class Extended(ctypes.Structure):
+            _fields_ = [("Basic", Basic), ("Io", Io), ("ProcessMemoryLimit", ctypes.c_size_t),
+                        ("JobMemoryLimit", ctypes.c_size_t), ("PeakProcessMemoryUsed", ctypes.c_size_t),
+                        ("PeakJobMemoryUsed", ctypes.c_size_t)]
+
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32.CreateJobObjectW.restype = wintypes.HANDLE
+        kernel32.CreateJobObjectW.argtypes = [ctypes.c_void_p, wintypes.LPCWSTR]
+        kernel32.SetInformationJobObject.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD]
+        kernel32.AssignProcessToJobObject.argtypes = [wintypes.HANDLE, wintypes.HANDLE]
+        job = kernel32.CreateJobObjectW(None, None)
+        if not job:
+            raise OSError(ctypes.get_last_error())
+        info = Extended()
+        info.Basic.LimitFlags = 0x2000  # JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+        if not kernel32.SetInformationJobObject(job, 9, ctypes.byref(info), ctypes.sizeof(info)):  # extended limits
+            raise OSError(ctypes.get_last_error())
+
+        def assign(process) -> None:
+            if not kernel32.AssignProcessToJobObject(job, int(process._handle)):
+                print(f"worker job: assign failed ({ctypes.get_last_error()})", file=sys.stderr, flush=True)
+        return assign
+    except Exception as error:
+        print(f"worker job: {type(error).__name__}: {error}", file=sys.stderr, flush=True)
+        return None
+
+
+_ASSIGN = _kill_on_close_job()
+
+
 class WorkerError(RuntimeError):
     pass
 
@@ -47,6 +101,8 @@ class Worker:
         self._process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=log,
                                          text=True, encoding="utf-8", bufsize=1, cwd=str(RESOURCES),
                                          creationflags=flags, env=env)
+        if _ASSIGN is not None:
+            _ASSIGN(self._process)
         ready: queue.Queue = queue.Queue()
         self._pending = {0: ready}
         threading.Thread(target=self._read, args=(self._process,), daemon=True).start()
@@ -92,6 +148,16 @@ class Worker:
             finally:
                 self._pending.pop(request_id, None)
 
+    def stop_if_idle(self) -> bool:
+        """Stop the process unless a request is in flight (that one finishes; nothing is cut off)."""
+        if not self._lock.acquire(blocking=False):
+            return False
+        try:
+            self.stop()
+            return True
+        finally:
+            self._lock.release()
+
     def stop(self) -> None:
         if self._process is None:
             return
@@ -133,6 +199,18 @@ class WorkerPool:
         for name, worker in self._workers.items():
             if name not in (keep, "asr"):
                 worker.stop()
+
+    def loaded(self) -> list[str]:
+        """Engine ids whose process is alive (its model holds memory)."""
+        return [name for name, worker in self._workers.items() if worker.running]
+
+    def release_idle(self) -> tuple[list[str], list[str]]:
+        """The "free memory" button: stop every idle worker. Returns (stopped, busy)."""
+        stopped, busy = [], []
+        for name, worker in self._workers.items():
+            if worker.running:
+                (stopped if worker.stop_if_idle() else busy).append(name)
+        return stopped, busy
 
     def stop_all(self) -> None:
         for worker in self._workers.values():

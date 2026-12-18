@@ -158,6 +158,16 @@ class Api:
                 "languages": LANGUAGES, "presets": {k: self._t(f"preset.{k}") for k in radio.PRESETS},
                 "ui_language": self._t.language, "ui_languages": i18n.LANGUAGES}
 
+    def models_loaded(self) -> list:
+        """Engines whose process holds a model in memory, for the side panel's "free memory" button."""
+        return [{"id": name, "label": self._engines.get(name, {}).get("label") or name}
+                for name in self._pool.loaded()]
+
+    def models_release(self) -> dict:
+        """Stop every idle engine process: its model leaves video memory and RAM (a request in flight finishes)."""
+        stopped, busy = self._pool.release_idle()
+        return {"stopped": stopped, "busy": busy}
+
     def log_client(self, message: str) -> None:
         """A UI error (window.onerror / unhandled promise) lands in logs/app.log."""
         print(f"[ui {time.strftime('%H:%M:%S')}] {message}", flush=True)

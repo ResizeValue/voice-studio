@@ -26,7 +26,11 @@ button, input, select, textarea { font: inherit; font-size: var(--fs); }
   border-radius: var(--r); font-size: var(--fs); cursor: pointer; }
 .nav:hover { background: var(--panel); color: var(--text); }
 .nav.active { background: var(--panel2); color: var(--text); box-shadow: inset 3px 0 0 var(--accent); }
-.side-lang { margin: auto 6px 10px; }
+.side-lang { margin: 0 6px 10px; }
+.side-mem { margin: auto 6px 10px; padding: 8px; border: 1px solid var(--line); border-radius: 6px; display: flex; flex-direction: column; gap: 6px; }
+.side-mem-list { font-size: var(--fs-xs); color: var(--muted); word-break: break-word; }
+.side-mem button { width: 100%; }
+.side-mem[hidden] + .side-lang { margin-top: auto; }
 .side-foot { font-size: var(--fs-xs); color: var(--muted); word-break: break-all; padding: 0 8px 10px; cursor: pointer; }
 .maker { display: flex; justify-content: flex-start; align-items: center; gap: 8px; height: auto; padding: 8px; margin: 0 2px;
   background: none; border: 1px solid transparent; color: var(--muted); font-size: var(--fs-s); text-align: left; }
